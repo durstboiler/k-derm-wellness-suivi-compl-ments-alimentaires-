@@ -788,23 +788,51 @@
         <button type="button" onclick="closeScheduledReminderModal()" class="theme-text-subtle hover:opacity-100 text-lg font-bold px-2">✕</button>
       </div>
 
+      <!-- Barre d'onglets du rappel (2 temps) -->
+      <div class="px-4 pt-2.5 pb-2 theme-border-b flex space-x-2 theme-inner-alt">
+        <button type="button" id="srTabBtnDoses" onclick="switchScheduledReminderTab('doses')" class="px-3 py-1.5 rounded-lg btn-primary text-xs font-semibold">
+          1. Compléments
+        </button>
+        <button type="button" id="srTabBtnEval" onclick="switchScheduledReminderTab('eval')" class="px-3 py-1.5 rounded-lg btn-secondary text-xs font-semibold">
+          2. Évaluation
+        </button>
+      </div>
+
       <div class="p-4 overflow-y-auto flex-1 space-y-4">
-        <!-- 1. Traitements à prendre et posologie -->
-        <section class="space-y-2">
+        <!-- Onglet 1 : Traitements à prendre et posologie -->
+        <section id="srTabDoses" class="space-y-2">
           <div class="flex items-center justify-between">
-            <h3 class="text-[11px] font-bold uppercase tracking-wider theme-text-heading">1. Compléments à prendre</h3>
+            <h3 class="text-[11px] font-bold uppercase tracking-wider theme-text-heading">Compléments à prendre</h3>
             <span id="srTreatmentsCountBadge" class="text-[10px] px-2 py-0.5 rounded-full btn-secondary">0 prise</span>
           </div>
           <div id="srTreatmentsList" class="space-y-2"></div>
         </section>
 
-        <!-- 2. Évaluation des facteurs sélectionnés -->
-        <section class="pt-3 theme-border-t space-y-2">
-          <div class="flex items-center justify-between">
-            <h3 class="text-[11px] font-bold uppercase tracking-wider theme-text-heading">2. Évaluation des facteurs</h3>
-            <span class="text-[10px] theme-text-subtle">Note sur 10</span>
+        <!-- Onglet 2 : Évaluation des facteurs de bien-être -->
+        <section id="srTabEval" class="space-y-4 hidden">
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <h3 class="text-[11px] font-bold uppercase tracking-wider theme-text-heading">Facteurs principaux</h3>
+              <span class="text-[10px] theme-text-subtle">Priorité du jour</span>
+            </div>
+            <div id="srFactorsFavoriteList" class="space-y-2.5"></div>
           </div>
-          <div id="srFactorsList" class="space-y-2.5"></div>
+
+          <div class="pt-2 theme-border-t space-y-2">
+            <button type="button" onclick="toggleReminderFactorSection('secondary')" class="w-full flex items-center justify-between px-2.5 py-2 rounded-lg theme-inner theme-border">
+              <span class="text-[11px] font-bold uppercase tracking-wider theme-text-heading">Facteurs secondaires</span>
+              <span id="srArrowSecondary" class="text-xs theme-text-muted">▸</span>
+            </button>
+            <div id="srFactorsSecondaryList" class="space-y-2.5 hidden"></div>
+          </div>
+
+          <div class="pt-2 theme-border-t space-y-2">
+            <button type="button" onclick="toggleReminderFactorSection('occasional')" class="w-full flex items-center justify-between px-2.5 py-2 rounded-lg theme-inner theme-border">
+              <span class="text-[11px] font-bold uppercase tracking-wider theme-text-heading">Tolérance & signes ponctuels</span>
+              <span id="srArrowOccasional" class="text-xs theme-text-muted">▸</span>
+            </button>
+            <div id="srFactorsOccasionalList" class="space-y-2.5 hidden"></div>
+          </div>
         </section>
       </div>
 
@@ -812,7 +840,13 @@
         <button type="button" onclick="closeScheduledReminderModal()" class="px-3 py-2 btn-secondary text-xs font-medium">
           Plus tard
         </button>
-        <button type="button" onclick="validateScheduledReminderScreen()" class="flex-1 py-2 btn-primary text-xs font-bold shadow">
+        <button type="button" id="srBtnBack" onclick="switchScheduledReminderTab('doses')" class="px-3 py-2 btn-secondary text-xs font-medium hidden">
+          ← Retour
+        </button>
+        <button type="button" id="srBtnNext" onclick="switchScheduledReminderTab('eval')" class="flex-1 py-2 btn-primary text-xs font-bold shadow">
+          Suivant →
+        </button>
+        <button type="button" id="srBtnValidate" onclick="validateScheduledReminderScreen()" class="flex-1 py-2 btn-primary text-xs font-bold shadow hidden">
           ✓ Valider les évaluations & Terminer
         </button>
       </div>
