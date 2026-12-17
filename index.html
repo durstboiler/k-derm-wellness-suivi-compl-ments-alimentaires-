@@ -331,38 +331,49 @@
               <div id="wtStockFieldsGroup" class="grid grid-cols-2 gap-2 hidden">
                 <div>
                   <label for="wtStockInitial" class="text-[10px] theme-text-subtle block mb-1">Stock actuel (<span class="wt-dynamic-unit">quantité</span>)</label>
-                  <input type="number" min="0" step="any" id="wtStockInitial" placeholder="Ex: 60" class="w-full px-2.5 py-1.5 input-theme text-xs">
+                  <input type="number" min="0" step="any" id="wtStockInitial" placeholder="Ex: 60" oninput="onStockFieldInput()" class="w-full px-2.5 py-1.5 input-theme text-xs">
                 </div>
                 <div>
                   <label for="wtStockThreshold" class="text-[10px] theme-text-subtle block mb-1">Seuil d'alerte (<span class="wt-dynamic-unit">quantité</span>)</label>
-                  <input type="number" min="0" step="any" id="wtStockThreshold" placeholder="Ex: 10" class="w-full px-2.5 py-1.5 input-theme text-xs">
+                  <input type="number" min="0" step="any" id="wtStockThreshold" placeholder="Ex: 10" oninput="markStockThresholdManual()" class="w-full px-2.5 py-1.5 input-theme text-xs">
                 </div>
+                <div id="wtStockThresholdHint" class="col-span-2 text-[10px] theme-text-subtle"></div>
               </div>
             </div>
 
             <div class="space-y-1.5 pt-1 theme-border-t">
-              <div class="text-[11px] theme-text-muted">Latence thérapeutique — délai avant premiers effets <span class="theme-text-subtle">(Optionnel)</span></div>
-              <div class="grid grid-cols-3 gap-1.5">
-                <input type="number" min="0" id="wtOnsetMin" placeholder="Min" class="w-full px-2 py-1.5 input-theme text-xs">
-                <input type="number" min="0" id="wtOnsetMax" placeholder="Max" class="w-full px-2 py-1.5 input-theme text-xs">
-                <select id="wtOnsetUnit" class="w-full px-2 py-1.5 input-theme text-xs">
-                  <option value="jours">jours</option>
-                  <option value="semaines">semaines</option>
-                  <option value="mois">mois</option>
-                </select>
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] theme-text-muted">Latence & plateau thérapeutiques <span class="theme-text-subtle">(Optionnel)</span></span>
+                <label class="flex items-center space-x-1 text-[11px] theme-text-muted cursor-pointer">
+                  <input type="checkbox" id="wtShowTherapeuticRanges" onchange="toggleWizardTherapeuticFields(this.checked)" class="theme-checkbox">
+                  <span>Afficher</span>
+                </label>
               </div>
-            </div>
-
-            <div class="space-y-1.5">
-              <div class="text-[11px] theme-text-muted">Plateau thérapeutique — durée des effets optimaux <span class="theme-text-subtle">(Optionnel)</span></div>
-              <div class="grid grid-cols-3 gap-1.5">
-                <input type="number" min="0" id="wtOptimalMin" placeholder="Min" class="w-full px-2 py-1.5 input-theme text-xs">
-                <input type="number" min="0" id="wtOptimalMax" placeholder="Max" class="w-full px-2 py-1.5 input-theme text-xs">
-                <select id="wtOptimalUnit" class="w-full px-2 py-1.5 input-theme text-xs">
-                  <option value="jours">jours</option>
-                  <option value="semaines" selected>semaines</option>
-                  <option value="mois">mois</option>
-                </select>
+              <div id="wtTherapeuticRangesGroup" class="space-y-1.5 hidden">
+                <div class="space-y-1.5">
+                  <div class="text-[11px] theme-text-muted">Latence thérapeutique — délai avant premiers effets</div>
+                  <div class="grid grid-cols-3 gap-1.5">
+                    <input type="number" min="0" id="wtOnsetMin" placeholder="Min" class="w-full px-2 py-1.5 input-theme text-xs">
+                    <input type="number" min="0" id="wtOnsetMax" placeholder="Max" class="w-full px-2 py-1.5 input-theme text-xs">
+                    <select id="wtOnsetUnit" class="w-full px-2 py-1.5 input-theme text-xs">
+                      <option value="jours">jours</option>
+                      <option value="semaines">semaines</option>
+                      <option value="mois">mois</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="space-y-1.5">
+                  <div class="text-[11px] theme-text-muted">Plateau thérapeutique — durée des effets optimaux</div>
+                  <div class="grid grid-cols-3 gap-1.5">
+                    <input type="number" min="0" id="wtOptimalMin" placeholder="Min" class="w-full px-2 py-1.5 input-theme text-xs">
+                    <input type="number" min="0" id="wtOptimalMax" placeholder="Max" class="w-full px-2 py-1.5 input-theme text-xs">
+                    <select id="wtOptimalUnit" class="w-full px-2 py-1.5 input-theme text-xs">
+                      <option value="jours">jours</option>
+                      <option value="semaines" selected>semaines</option>
+                      <option value="mois">mois</option>
+                    </select>
+                  </div>
+                </div>
               </div>
             </div>
 
