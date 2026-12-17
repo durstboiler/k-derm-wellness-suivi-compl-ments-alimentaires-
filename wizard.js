@@ -52,6 +52,143 @@ function mountTreatmentEditorIn(targetMountId) {
   }
 }
 
+const WEEK_DAY_LABELS = [
+  { iso: 1, short: 'Lun.' },
+  { iso: 2, short: 'Mar.' },
+  { iso: 3, short: 'Mer.' },
+  { iso: 4, short: 'Jeu.' },
+  { iso: 5, short: 'Ven.' },
+  { iso: 6, short: 'Sam.' },
+  { iso: 7, short: 'Dim.' }
+];
+
+const INTAKE_INTERVAL_OPTIONS = [
+  { days: 1, label: 'Tous les jours' },
+  { days: 2, label: 'Tous les 2 jours' },
+  { days: 3, label: 'Tous les 3 jours' },
+  { days: 4, label: 'Tous les 4 jours' },
+  { days: 5, label: 'Tous les 5 jours' },
+  { days: 6, label: 'Tous les 6 jours' },
+  { days: 7, label: '1 fois par semaine' },
+  { days: 14, label: 'Toutes les 2 semaines' },
+  { days: 21, label: 'Toutes les 3 semaines' },
+  { days: 30, label: 'Tous les mois' }
+];
+
+let wtStockThresholdManual = false;
+
+function normalizeWeekDays(days) {
+  const base = Array.isArray(days) && days.length > 0 ? days : [1, 2, 3, 4, 5, 6, 7];
+  const cleaned = base
+    .map(d => parseInt(d, 10))
+    .filter(d => !isNaN(d) && d >= 1 && d <= 7);
+  const unique = cleaned.filter((d, i, arr) => arr.indexOf(d) === i).sort((a, b) => a - b);
+  return unique.length > 0 ? unique : [1, 2, 3, 4, 5, 6, 7];
+}
+
+function countIntakeOccurrencesInTwoWeeks(blk) {
+  if (!blk) return 0;
+  if (blk.weekMode === 'interval') {
+    const spacing = parseInt(blk.intervalDays, 10) || 1;
+    return Math.max(1, Math.floor(14 / spacing));
+  }
+  return Math.max(1, normalizeWeekDays(blk.weekDays).length * 2);
+}
+
+function computeTwoWeekNeed() {
+  let need = 0;
+  (wizardIntakeBlocks || []).forEach(blk => {
+    const qty = parseFloat(blk.posologyValue);
+    if (!qty || qty <= 0) return;
+    need += qty * countIntakeOccurrencesInTwoWeeks(blk);
+  });
+  return Math.ceil(need * 100) / 100;
+}
+
+function refreshAutoStockThreshold() {
+  const thresholdInput = document.getElementById('wtStockThreshold');
+  const hintEl = document.getElementById('wtStockThresholdHint');
+  if (!thresholdInput) return;
+
+  const autoValue = computeTwoWeekNeed();
+  if (!wtStockThresholdManual) {
+    thresholdInput.value = autoValue > 0 ? autoValue : '';
+  }
+
+  if (hintEl) {
+    if (autoValue <= 0) {
+      hintEl.innerText = '';
+    } else {
+      const stockInit = parseFloat(document.getElementById('wtStockInitial')?.value);
+      let durationTxt = '';
+      if (!isNaN(stockInit) && stockInit > 0) {
+        const weeks = (stockInit / autoValue) * 2;
+        durationTxt = ` • stock actuel ≈ ${weeks.toFixed(1)} semaine(s)`;
+      }
+      hintEl.innerText = `Seuil pré-rempli : 2 semaines de prises (${autoValue} unité(s))${durationTxt}`;
+    }
+  }
+}
+
+function markStockThresholdManual() {
+  wtStockThresholdManual = true;
+}
+
+function onStockFieldInput() {
+  refreshAutoStockThreshold();
+}
+
+function toggleWizardTherapeuticFields(enabled) {
+  const group = document.getElementById('wtTherapeuticRangesGroup');
+  if (!group) return;
+  group.classList.toggle('hidden', !enabled);
+}
+
+function buildWeekCalendarHtml(blk, idx) {
+  const selected = normalizeWeekDays(blk.weekDays);
+  return `
+    <div class="grid grid-cols-7 gap-1">
+      ${WEEK_DAY_LABELS.map(day => {
+        const isOn = selected.includes(day.iso);
+        return `<button type="button" onclick="toggleIntakeBlockWeekDay(${idx}, ${day.iso})"
+                  class="py-1.5 rounded-lg text-[10px] font-semibold transition ${isOn ? 'btn-primary' : 'btn-secondary'}">${day.short}</button>`;
+      }).join('')}
+    </div>
+  `;
+}
+
+function buildIntervalSelectHtml(blk, idx) {
+  const current = parseInt(blk.intervalDays, 10) || 1;
+  return `
+    <select onchange="onIntakeBlockFieldChange(${idx}, 'intervalDays', this.value)" class="w-full px-2.5 py-1.5 input-theme text-xs">
+      ${INTAKE_INTERVAL_OPTIONS.map(opt => `<option value="${opt.days}" ${current === opt.days ? 'selected' : ''}>${opt.label}</option>`).join('')}
+    </select>
+  `;
+}
+
+function onIntakeBlockWeekModeChange(index, mode) {
+  const blk = wizardIntakeBlocks[index];
+  if (!blk) return;
+  blk.weekMode = mode === 'interval' ? 'interval' : 'calendar';
+  blk.weekDays = normalizeWeekDays(blk.weekDays);
+  blk.intervalDays = parseInt(blk.intervalDays, 10) || 1;
+  renderIntakeBlocks();
+  refreshAutoStockThreshold();
+}
+
+function toggleIntakeBlockWeekDay(index, isoDay) {
+  const blk = wizardIntakeBlocks[index];
+  if (!blk) return;
+  const day = parseInt(isoDay, 10);
+  if (isNaN(day)) return;
+  const current = normalizeWeekDays(blk.weekDays);
+  const next = current.includes(day) ? current.filter(d => d !== day) : [...current, day];
+  blk.weekDays = normalizeWeekDays(next.length > 0 ? next : [day]);
+  blk.weekMode = 'calendar';
+  renderIntakeBlocks();
+  refreshAutoStockThreshold();
+}
+
 function renderIntakeBlocks() {
   const container = document.getElementById('wtIntakeBlocksContainer');
   if (!container) return;
@@ -60,6 +197,7 @@ function renderIntakeBlocks() {
   wizardIntakeBlocks.forEach((blk, idx) => {
     const unit = getPosologyUnitForForm(blk.form);
     const isCustomMoment = blk.moment === 'autre';
+    const weekMode = blk.weekMode === 'interval' ? 'interval' : 'calendar';
     const row = document.createElement('div');
     row.className = 'theme-surface p-2.5 theme-border space-y-2';
     row.innerHTML = `
@@ -89,6 +227,18 @@ function renderIntakeBlocks() {
             <span class="px-2 py-1.5 rounded-lg theme-inner theme-border text-[10px] font-semibold theme-text-heading flex-shrink-0">${unit}</span>
           </div>
         </div>
+      </div>
+      <div class="space-y-1.5">
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] theme-text-muted">Type de semaine</span>
+          <div class="flex space-x-1">
+            <button type="button" onclick="onIntakeBlockWeekModeChange(${idx}, 'calendar')"
+                    class="px-2.5 py-1 rounded-lg text-[10px] font-semibold transition ${weekMode === 'calendar' ? 'btn-primary' : 'btn-secondary'}">Calendrier</button>
+            <button type="button" onclick="onIntakeBlockWeekModeChange(${idx}, 'interval')"
+                    class="px-2.5 py-1 rounded-lg text-[10px] font-semibold transition ${weekMode === 'interval' ? 'btn-primary' : 'btn-secondary'}">Intervalle</button>
+          </div>
+        </div>
+        ${weekMode === 'interval' ? buildIntervalSelectHtml(blk, idx) : buildWeekCalendarHtml(blk, idx)}
       </div>
       <div class="grid grid-cols-2 gap-2">
         <div>
@@ -120,6 +270,10 @@ function onIntakeBlockFieldChange(index, field, value) {
   wizardIntakeBlocks[index][field] = value;
   if (field === 'form') {
     renderIntakeBlocks();
+    return;
+  }
+  if (field === 'posologyValue' || field === 'intervalDays') {
+    refreshAutoStockThreshold();
   }
 }
 
@@ -144,9 +298,13 @@ async function addIntakeBlockRow() {
     form: baseBlock.form || 'Gélule',
     posologyValue: baseBlock.posologyValue || 1,
     moment: nextMoment,
-    time: defaults[nextMoment] || '10:00'
+    time: defaults[nextMoment] || '10:00',
+    weekMode: baseBlock.weekMode === 'interval' ? 'interval' : 'calendar',
+    weekDays: normalizeWeekDays(baseBlock.weekDays),
+    intervalDays: parseInt(baseBlock.intervalDays, 10) || 1
   });
   renderIntakeBlocks();
+  refreshAutoStockThreshold();
 }
 
 function removeIntakeBlockRow(index) {
@@ -169,15 +327,25 @@ async function resetTreatmentEditorForm() {
 
   const defaults = await getConfiguredDefaultSlotHours();
   wizardIntakeBlocks = [
-    { form: 'Gélule', posologyValue: '', moment: 'matin', time: defaults.matin }
+    {
+      form: 'Gélule',
+      posologyValue: '',
+      moment: 'matin',
+      time: defaults.matin,
+      weekMode: 'calendar',
+      weekDays: [1, 2, 3, 4, 5, 6, 7],
+      intervalDays: 1
+    }
   ];
   renderIntakeBlocks();
 
+  wtStockThresholdManual = false;
   document.getElementById('wtStockInitial').value = '';
   document.getElementById('wtStockThreshold').value = '';
   const stockChk = document.getElementById('wtStockAlertEnabled');
   if (stockChk) stockChk.checked = false;
   toggleWizardStockFields(false);
+  refreshAutoStockThreshold();
 
   document.getElementById('wtOnsetMin').value = '';
   document.getElementById('wtOnsetMax').value = '';
@@ -185,6 +353,10 @@ async function resetTreatmentEditorForm() {
   document.getElementById('wtOptimalMin').value = '';
   document.getElementById('wtOptimalMax').value = '';
   document.getElementById('wtOptimalUnit').value = 'semaines';
+
+  const rangesChk = document.getElementById('wtShowTherapeuticRanges');
+  if (rangesChk) rangesChk.checked = false;
+  toggleWizardTherapeuticFields(false);
 }
 
 function parseRangeString(rangeStr) {
@@ -211,7 +383,12 @@ async function populateTreatmentEditorForm(treatment, targetMeta) {
   const standardSlots = ['matin', 'midi', 'soir', 'coucher'];
 
   if (Array.isArray(treatment.intakeBlocks) && treatment.intakeBlocks.length > 0) {
-    wizardIntakeBlocks = treatment.intakeBlocks.map(b => ({ ...b }));
+    wizardIntakeBlocks = treatment.intakeBlocks.map(b => ({
+      ...b,
+      weekMode: b.weekMode === 'interval' ? 'interval' : 'calendar',
+      weekDays: normalizeWeekDays(b.weekDays),
+      intervalDays: parseInt(b.intervalDays, 10) || 1
+    }));
   } else {
     const slots = treatment.slots || ['matin'];
     const slotHours = treatment.slotHours || {};
@@ -221,7 +398,10 @@ async function populateTreatmentEditorForm(treatment, targetMeta) {
         form: treatment.form || 'Gélule',
         posologyValue: treatment.posologyValue ?? 1,
         moment: isStd ? s : 'autre',
-        time: isStd ? (slotHours[s] || defaults[s]) : s
+        time: isStd ? (slotHours[s] || defaults[s]) : s,
+        weekMode: 'calendar',
+        weekDays: [1, 2, 3, 4, 5, 6, 7],
+        intervalDays: 1
       };
     });
   }
@@ -232,7 +412,9 @@ async function populateTreatmentEditorForm(treatment, targetMeta) {
   if (stockChk) stockChk.checked = stockEnabled;
   toggleWizardStockFields(stockEnabled);
   document.getElementById('wtStockInitial').value = stockEnabled && treatment.stockRemaining !== null ? treatment.stockRemaining : '';
-  document.getElementById('wtStockThreshold').value = stockEnabled && treatment.stockThreshold !== null ? treatment.stockThreshold : '';
+  wtStockThresholdManual = stockEnabled && treatment.stockThreshold != null;
+  document.getElementById('wtStockThreshold').value = stockEnabled && treatment.stockThreshold != null ? treatment.stockThreshold : '';
+  refreshAutoStockThreshold();
 
   const onset = parseRangeString(treatment.onsetRange);
   document.getElementById('wtOnsetMin').value = onset.min;
@@ -243,6 +425,11 @@ async function populateTreatmentEditorForm(treatment, targetMeta) {
   document.getElementById('wtOptimalMin').value = optimal.min;
   document.getElementById('wtOptimalMax').value = optimal.max;
   if (optimal.unit) document.getElementById('wtOptimalUnit').value = optimal.unit;
+
+  const hasRanges = !!(treatment.onsetRange || treatment.optimalRange);
+  const rangesChk = document.getElementById('wtShowTherapeuticRanges');
+  if (rangesChk) rangesChk.checked = hasRanges;
+  toggleWizardTherapeuticFields(hasRanges);
 
   document.getElementById('sharedTreatmentEditorCard')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
@@ -618,7 +805,10 @@ function readTreatmentDataFromEditorForm() {
       posologyUnit: getPosologyUnitForForm(blk.form),
       moment: blk.moment,
       slotKey,
-      time: blk.time
+      time: blk.time,
+      weekMode: blk.weekMode === 'interval' ? 'interval' : 'calendar',
+      weekDays: normalizeWeekDays(blk.weekDays),
+      intervalDays: parseInt(blk.intervalDays, 10) || 1
     });
   }
 
@@ -634,6 +824,10 @@ function readTreatmentDataFromEditorForm() {
   if (stockAlertEnabled) {
     stockRemaining = parseFloat(document.getElementById('wtStockInitial').value);
     stockThreshold = parseFloat(document.getElementById('wtStockThreshold').value);
+    if (isNaN(stockThreshold)) {
+      const autoThreshold = computeTwoWeekNeed();
+      if (autoThreshold > 0) stockThreshold = autoThreshold;
+    }
     if (isNaN(stockRemaining) || stockRemaining < 0 || isNaN(stockThreshold) || stockThreshold < 0) {
       alert('Renseignez un stock actuel et un seuil d’alerte valides.');
       return null;
