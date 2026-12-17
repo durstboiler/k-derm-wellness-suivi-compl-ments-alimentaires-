@@ -1,0 +1,170 @@
+/**
+ * db.js — Couche de persistance locale IndexedDB & sauvegarde JSON
+ */
+const DB_NAME = 'k-derm-wellness-db';
+const DB_VERSION = 1;
+let dbInstance = null;
+
+function openDatabase() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = (e) => {
+      const db = e.target.result;
+      if (!db.objectStoreNames.contains('userProfiles')) db.createObjectStore('userProfiles', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('treatments')) db.createObjectStore('treatments', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('factors')) db.createObjectStore('factors', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('dailyLogs')) db.createObjectStore('dailyLogs', { keyPath: 'date' });
+      if (!db.objectStoreNames.contains('settings')) db.createObjectStore('settings', { keyPath: 'key' });
+    };
+    req.onsuccess = (e) => {
+      dbInstance = e.target.result;
+      window.AppLogger?.info('db.js::openDatabase', 'Base IndexedDB ouverte');
+      resolve(dbInstance);
+    };
+    req.onerror = (e) => {
+      window.AppLogger?.error('db.js::openDatabase', 'Erreur ouverture IndexedDB', e.target.error);
+      reject(e.target.error);
+    };
+  });
+}
+
+function dbPut(store, data) {
+  return new Promise((resolve, reject) => {
+    try {
+      const tx = dbInstance.transaction(store, 'readwrite');
+      const req = tx.objectStore(store).put(data);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => {
+        window.AppLogger?.error('db.js::dbPut', `Échec écriture dans ${store}`, req.error);
+        reject(req.error);
+      };
+    } catch (err) {
+      window.AppLogger?.error('db.js::dbPut', `Exception écriture dans ${store}`, err);
+      reject(err);
+    }
+  });
+}
+
+function dbGet(store, key) {
+  return new Promise((resolve, reject) => {
+    try {
+      const tx = dbInstance.transaction(store, 'readonly');
+      const req = tx.objectStore(store).get(key);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    } catch (err) {
+      window.AppLogger?.error('db.js::dbGet', `Exception lecture ${store}/${key}`, err);
+      reject(err);
+    }
+  });
+}
+
+function dbGetAll(store) {
+  return new Promise((resolve, reject) => {
+    try {
+      const tx = dbInstance.transaction(store, 'readonly');
+      const req = tx.objectStore(store).getAll();
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    } catch (err) {
+      window.AppLogger?.error('db.js::dbGetAll', `Exception lecture globale ${store}`, err);
+      reject(err);
+    }
+  });
+}
+
+function dbDelete(store, key) {
+  return new Promise((resolve, reject) => {
+    try {
+      const tx = dbInstance.transaction(store, 'readwrite');
+      tx.objectStore(store).delete(key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    } catch (err) {
+      window.AppLogger?.error('db.js::dbDelete', `Exception suppression ${store}/${key}`, err);
+      reject(err);
+    }
+  });
+}
+
+async function getOrCreateDailyLog(dateStr) {
+  let log = await dbGet('dailyLogs', dateStr);
+  if (!log) {
+    log = {
+      date: dateStr,
+      adherence: {},
+      evaluations: {},
+      occasional: {},
+      notes: ''
+    };
+  }
+  if (typeof log.adherence === 'object') {
+    for (const k in log.adherence) {
+      if (typeof log.adherence[k] === 'string') {
+        log.adherence[k] = { status: log.adherence[k], timestamp: null };
+      }
+    }
+  }
+  return log;
+}
+
+async function exportDatabaseToJson() {
+  try {
+    const dump = {
+      exportedAt: new Date().toISOString(),
+      userProfiles: await dbGetAll('userProfiles'),
+      treatments: await dbGetAll('treatments'),
+      factors: await dbGetAll('factors'),
+      dailyLogs: await dbGetAll('dailyLogs')
+    };
+    const blob = new Blob([JSON.stringify(dump, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `suivi_bienetre_backup_${currentDate}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    window.AppLogger?.info('db.js::exportDatabaseToJson', 'Export JSON généré');
+  } catch (err) {
+    window.AppLogger?.error('db.js::exportDatabaseToJson', 'Échec export JSON', err);
+  }
+}
+
+async function handleImportJsonFile(event) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = async (e) => {
+    try {
+      const parsed = JSON.parse(e.target?.result);
+      if (!parsed.userProfiles || !parsed.treatments || !parsed.factors || !parsed.dailyLogs) {
+        throw new Error('Format JSON non conforme.');
+      }
+
+      if (confirm('Restaurer la sauvegarde ? Les données actuelles seront remplacées.')) {
+        for (const p of parsed.userProfiles) await dbPut('userProfiles', p);
+        for (const t of parsed.treatments) await dbPut('treatments', t);
+        for (const f of parsed.factors) await dbPut('factors', f);
+        for (const l of parsed.dailyLogs) await dbPut('dailyLogs', l);
+
+        window.AppLogger?.info('db.js::handleImportJsonFile', 'Import JSON réussi');
+        alert('Restauration effectuée avec succès !');
+        closeSettingsModal();
+        location.reload();
+      }
+    } catch (err) {
+      window.AppLogger?.error('db.js::handleImportJsonFile', 'Erreur import JSON', err);
+      alert('Erreur : ' + err.message);
+    }
+  };
+  reader.readAsText(file);
+}
+
+async function purgeEntireDatabase() {
+  if (confirm('ATTENTION : Supprimer définitivement toute la base de données locale ?')) {
+    window.AppLogger?.warn('db.js::purgeEntireDatabase', 'Purge complète demandée');
+    indexedDB.deleteDatabase(DB_NAME);
+    location.reload();
+  }
+}

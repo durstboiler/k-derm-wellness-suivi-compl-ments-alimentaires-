@@ -1,0 +1,896 @@
+/**
+ * wizard.js — Assistant d'onboarding (3 étapes) et gestion multi-profils
+ */
+let wizardCurrentStep = 1;
+let wizardEditingProfileId = null;
+let wizardTreatmentsBuffer = [];
+let wizardFactorsBuffer = [];
+let wizardIntakeBlocks = [];
+let editingTreatmentTarget = null; // null | { context: 'wizard'|'manager', index?: number, id?: string }
+
+const DEFAULT_PROFILE_FACTORS = [
+  { id: 'f-1', label: 'Qualité du Sommeil', category: 'favorite', defaultValue: 7, colorIndex: 0 },
+  { id: 'f-2', label: 'Niveau d’Énergie', category: 'favorite', defaultValue: 6, colorIndex: 1 },
+  { id: 'f-3', label: 'Confort Digestif', category: 'secondary', defaultValue: 8, colorIndex: 2 },
+  { id: 'f-4', label: 'Clarté Mentale', category: 'secondary', defaultValue: 7, colorIndex: 3 },
+  { id: 'f-5', label: 'Trouble Digestif (Nausée/Ballonnement)', category: 'occasional', type: 'boolean', colorIndex: 4 }
+];
+
+async function getConfiguredDefaultSlotHours() {
+  const settings = (await dbGet('settings', 'app_settings')) || {};
+  return {
+    matin: settings.timeSlots?.matin || '08:00',
+    midi: settings.timeSlots?.midi || '12:30',
+    soir: settings.timeSlots?.soir || '19:30',
+    coucher: settings.timeSlots?.coucher || '22:30'
+  };
+}
+
+function getPosologyUnitForForm(form) {
+  return form === 'Poudre' ? 'milligramme' : 'quantité';
+}
+
+function updateWizardPosologyUnit() {
+  const firstForm = wizardIntakeBlocks[0]?.form || 'Gélule';
+  const unit = getPosologyUnitForForm(firstForm);
+  document.querySelectorAll('.wt-dynamic-unit').forEach(el => {
+    el.innerText = unit;
+  });
+}
+
+function toggleWizardStockFields(enabled) {
+  const group = document.getElementById('wtStockFieldsGroup');
+  if (!group) return;
+  group.classList.toggle('hidden', !enabled);
+}
+
+function mountTreatmentEditorIn(targetMountId) {
+  const card = document.getElementById('sharedTreatmentEditorCard');
+  const mount = document.getElementById(targetMountId);
+  if (card && mount && card.parentElement !== mount) {
+    mount.appendChild(card);
+  }
+}
+
+function renderIntakeBlocks() {
+  const container = document.getElementById('wtIntakeBlocksContainer');
+  if (!container) return;
+  container.innerHTML = '';
+
+  wizardIntakeBlocks.forEach((blk, idx) => {
+    const unit = getPosologyUnitForForm(blk.form);
+    const isCustomMoment = blk.moment === 'autre';
+    const row = document.createElement('div');
+    row.className = 'theme-surface p-2.5 theme-border space-y-2';
+    row.innerHTML = `
+      <div class="flex items-center justify-between">
+        <span class="text-[10px] font-bold uppercase tracking-wider theme-text-muted">Prise #${idx + 1}</span>
+        ${wizardIntakeBlocks.length > 1
+          ? `<button type="button" onclick="removeIntakeBlockRow(${idx})" class="text-[10px] badge-status-danger px-2 py-0.5 font-bold">✕ Retirer</button>`
+          : ''}
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="text-[10px] theme-text-muted block mb-1">Format</label>
+          <select onchange="onIntakeBlockFieldChange(${idx}, 'form', this.value)" class="w-full px-2.5 py-1.5 input-theme text-xs">
+            <option value="Gélule" ${blk.form === 'Gélule' ? 'selected' : ''}>Gélule</option>
+            <option value="Comprimé" ${blk.form === 'Comprimé' ? 'selected' : ''}>Comprimé</option>
+            <option value="Goutte" ${blk.form === 'Goutte' ? 'selected' : ''}>Goutte</option>
+            <option value="Poudre" ${blk.form === 'Poudre' ? 'selected' : ''}>Poudre</option>
+            <option value="Ampoule" ${blk.form === 'Ampoule' ? 'selected' : ''}>Ampoule</option>
+          </select>
+        </div>
+        <div>
+          <label class="text-[10px] theme-text-muted block mb-1">Posologie / prise</label>
+          <div class="flex items-center space-x-1">
+            <input type="number" min="1" step="1" value="${blk.posologyValue}" placeholder="Ex: 2"
+                   oninput="onIntakeBlockFieldChange(${idx}, 'posologyValue', this.value)"
+                   class="w-full px-2 py-1.5 input-theme text-xs">
+            <span class="px-2 py-1.5 rounded-lg theme-inner theme-border text-[10px] font-semibold theme-text-heading flex-shrink-0">${unit}</span>
+          </div>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="text-[10px] theme-text-muted block mb-1">Moment de prise</label>
+          <select onchange="onIntakeBlockMomentChange(${idx}, this.value)" class="w-full px-2.5 py-1.5 input-theme text-xs">
+            <option value="matin" ${blk.moment === 'matin' ? 'selected' : ''}>🌅 Matin</option>
+            <option value="midi" ${blk.moment === 'midi' ? 'selected' : ''}>☀️ Midi</option>
+            <option value="soir" ${blk.moment === 'soir' ? 'selected' : ''}>🌆 Soir</option>
+            <option value="coucher" ${blk.moment === 'coucher' ? 'selected' : ''}>🌙 Coucher</option>
+            <option value="autre" ${isCustomMoment ? 'selected' : ''}>⏰ Autre horaire</option>
+          </select>
+        </div>
+        <div>
+          <label class="text-[10px] theme-text-muted block mb-1">Heure de notification</label>
+          <input type="time" value="${blk.time}"
+                 oninput="onIntakeBlockFieldChange(${idx}, 'time', this.value)"
+                 class="w-full px-2.5 py-1.5 input-theme text-xs">
+        </div>
+      </div>
+    `;
+    container.appendChild(row);
+  });
+
+  updateWizardPosologyUnit();
+}
+
+function onIntakeBlockFieldChange(index, field, value) {
+  if (!wizardIntakeBlocks[index]) return;
+  wizardIntakeBlocks[index][field] = value;
+  if (field === 'form') {
+    renderIntakeBlocks();
+  }
+}
+
+async function onIntakeBlockMomentChange(index, newMoment) {
+  if (!wizardIntakeBlocks[index]) return;
+  wizardIntakeBlocks[index].moment = newMoment;
+  const defaults = await getConfiguredDefaultSlotHours();
+  if (defaults[newMoment]) {
+    wizardIntakeBlocks[index].time = defaults[newMoment];
+  }
+  renderIntakeBlocks();
+}
+
+async function addIntakeBlockRow() {
+  const defaults = await getConfiguredDefaultSlotHours();
+  const order = ['matin', 'midi', 'soir', 'coucher'];
+  const used = new Set(wizardIntakeBlocks.map(b => b.moment));
+  const nextMoment = order.find(m => !used.has(m)) || 'autre';
+  const baseBlock = wizardIntakeBlocks[wizardIntakeBlocks.length - 1] || { form: 'Gélule', posologyValue: 1 };
+
+  wizardIntakeBlocks.push({
+    form: baseBlock.form || 'Gélule',
+    posologyValue: baseBlock.posologyValue || 1,
+    moment: nextMoment,
+    time: defaults[nextMoment] || '10:00'
+  });
+  renderIntakeBlocks();
+}
+
+function removeIntakeBlockRow(index) {
+  if (wizardIntakeBlocks.length <= 1) return;
+  wizardIntakeBlocks.splice(index, 1);
+  renderIntakeBlocks();
+}
+
+async function resetTreatmentEditorForm() {
+  editingTreatmentTarget = null;
+
+  const heading = document.getElementById('wtFormHeading');
+  if (heading) heading.innerText = 'Ajouter un complément';
+  const submitBtn = document.getElementById('btnSubmitTreatmentForm');
+  if (submitBtn) submitBtn.innerText = '+ Enregistrer ce complément';
+  const cancelBtn = document.getElementById('btnCancelTreatmentEdit');
+  if (cancelBtn) cancelBtn.classList.add('hidden');
+
+  document.getElementById('wtName').value = '';
+
+  const defaults = await getConfiguredDefaultSlotHours();
+  wizardIntakeBlocks = [
+    { form: 'Gélule', posologyValue: '', moment: 'matin', time: defaults.matin }
+  ];
+  renderIntakeBlocks();
+
+  document.getElementById('wtStockInitial').value = '';
+  document.getElementById('wtStockThreshold').value = '';
+  const stockChk = document.getElementById('wtStockAlertEnabled');
+  if (stockChk) stockChk.checked = false;
+  toggleWizardStockFields(false);
+
+  document.getElementById('wtOnsetMin').value = '';
+  document.getElementById('wtOnsetMax').value = '';
+  document.getElementById('wtOnsetUnit').value = 'jours';
+  document.getElementById('wtOptimalMin').value = '';
+  document.getElementById('wtOptimalMax').value = '';
+  document.getElementById('wtOptimalUnit').value = 'semaines';
+}
+
+function parseRangeString(rangeStr) {
+  if (!rangeStr) return { min: '', max: '', unit: '' };
+  const bothMatch = rangeStr.match(/^(\d+(?:\.\d+)?)\s*à\s*(\d+(?:\.\d+)?)\s+(\S+)$/);
+  if (bothMatch) return { min: bothMatch[1], max: bothMatch[2], unit: bothMatch[3] };
+  const singleMatch = rangeStr.match(/^(\d+(?:\.\d+)?)\s+(\S+)$/);
+  if (singleMatch) return { min: singleMatch[1], max: '', unit: singleMatch[2] };
+  return { min: '', max: '', unit: '' };
+}
+
+async function populateTreatmentEditorForm(treatment, targetMeta) {
+  editingTreatmentTarget = targetMeta;
+  const heading = document.getElementById('wtFormHeading');
+  if (heading) heading.innerText = `Modifier : ${treatment.name}`;
+  const submitBtn = document.getElementById('btnSubmitTreatmentForm');
+  if (submitBtn) submitBtn.innerText = '✓ Mettre à jour ce complément';
+  const cancelBtn = document.getElementById('btnCancelTreatmentEdit');
+  if (cancelBtn) cancelBtn.classList.remove('hidden');
+
+  document.getElementById('wtName').value = treatment.name || '';
+
+  const defaults = await getConfiguredDefaultSlotHours();
+  const standardSlots = ['matin', 'midi', 'soir', 'coucher'];
+
+  if (Array.isArray(treatment.intakeBlocks) && treatment.intakeBlocks.length > 0) {
+    wizardIntakeBlocks = treatment.intakeBlocks.map(b => ({ ...b }));
+  } else {
+    const slots = treatment.slots || ['matin'];
+    const slotHours = treatment.slotHours || {};
+    wizardIntakeBlocks = slots.map(s => {
+      const isStd = standardSlots.includes(s);
+      return {
+        form: treatment.form || 'Gélule',
+        posologyValue: treatment.posologyValue ?? 1,
+        moment: isStd ? s : 'autre',
+        time: isStd ? (slotHours[s] || defaults[s]) : s
+      };
+    });
+  }
+  renderIntakeBlocks();
+
+  const stockEnabled = !!treatment.stockAlertEnabled;
+  const stockChk = document.getElementById('wtStockAlertEnabled');
+  if (stockChk) stockChk.checked = stockEnabled;
+  toggleWizardStockFields(stockEnabled);
+  document.getElementById('wtStockInitial').value = stockEnabled && treatment.stockRemaining !== null ? treatment.stockRemaining : '';
+  document.getElementById('wtStockThreshold').value = stockEnabled && treatment.stockThreshold !== null ? treatment.stockThreshold : '';
+
+  const onset = parseRangeString(treatment.onsetRange);
+  document.getElementById('wtOnsetMin').value = onset.min;
+  document.getElementById('wtOnsetMax').value = onset.max;
+  if (onset.unit) document.getElementById('wtOnsetUnit').value = onset.unit;
+
+  const optimal = parseRangeString(treatment.optimalRange);
+  document.getElementById('wtOptimalMin').value = optimal.min;
+  document.getElementById('wtOptimalMax').value = optimal.max;
+  if (optimal.unit) document.getElementById('wtOptimalUnit').value = optimal.unit;
+
+  document.getElementById('sharedTreatmentEditorCard')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function closeOnboardingWizard() {
+  mountTreatmentEditorIn('managerFormMount');
+  document.getElementById('onboardingModal')?.classList.add('hidden');
+  wizardEditingProfileId = null;
+  editingTreatmentTarget = null;
+}
+
+async function openOnboardingWizard() {
+  wizardCurrentStep = 1;
+  wizardEditingProfileId = null;
+
+  const titleEl = document.getElementById('wizardTitle');
+  if (titleEl) titleEl.innerText = 'Configuration du Profil';
+  const closeBtn = document.getElementById('btnCloseWizardModal');
+  if (closeBtn) closeBtn.classList.toggle('hidden', !activeProfileId);
+
+  const defaults = await getConfiguredDefaultSlotHours();
+  wizardTreatmentsBuffer = [
+    {
+      id: 't-' + Date.now() + '-1',
+      name: 'Magnésium Bisglycinate',
+      form: 'Gélule',
+      posologyValue: 2,
+      posologyUnit: 'quantité',
+      stockAlertEnabled: false,
+      stockRemaining: null,
+      stockThreshold: null,
+      onsetRange: '7 à 14 jours',
+      optimalRange: '4 à 8 semaines',
+      slots: ['matin', 'soir'],
+      slotHours: { matin: defaults.matin, soir: defaults.soir }
+    },
+    {
+      id: 't-' + Date.now() + '-2',
+      name: 'Vitamine D3 + K2',
+      form: 'Goutte',
+      posologyValue: 2,
+      posologyUnit: 'quantité',
+      stockAlertEnabled: false,
+      stockRemaining: null,
+      stockThreshold: null,
+      onsetRange: '2 à 4 semaines',
+      optimalRange: '2 à 3 mois',
+      slots: ['matin'],
+      slotHours: { matin: defaults.matin }
+    }
+  ];
+  wizardFactorsBuffer = DEFAULT_PROFILE_FACTORS.map(f => ({ ...f }));
+
+  document.getElementById('obName').value = '';
+  document.getElementById('obAge').value = '';
+  document.getElementById('obWeight').value = '';
+  document.getElementById('obNotes').value = '';
+
+  await resetTreatmentEditorForm();
+  await updateWizardUI();
+  document.getElementById('onboardingModal').classList.remove('hidden');
+}
+
+async function openEditProfileWizard(profileId) {
+  const targetId = profileId || activeProfileId;
+  if (!targetId) {
+    await openOnboardingWizard();
+    return;
+  }
+
+  const profile = await dbGet('userProfiles', targetId);
+  if (!profile) {
+    await openOnboardingWizard();
+    return;
+  }
+
+  closeProfilesModal();
+  wizardCurrentStep = 1;
+  wizardEditingProfileId = targetId;
+
+  const titleEl = document.getElementById('wizardTitle');
+  if (titleEl) titleEl.innerText = `Modifier : ${profile.name}`;
+  const closeBtn = document.getElementById('btnCloseWizardModal');
+  if (closeBtn) closeBtn.classList.remove('hidden');
+
+  document.getElementById('obName').value = profile.name || '';
+  document.getElementById('obAge').value = profile.age ?? '';
+  document.getElementById('obWeight').value = profile.weight ?? '';
+  document.getElementById('obNotes').value = profile.notes || '';
+
+  const allTreatments = await dbGetAll('treatments');
+  wizardTreatmentsBuffer = allTreatments
+    .filter(t => t.profileId === targetId)
+    .map(t => ({ ...t, slots: [...(t.slots || [])], slotHours: { ...(t.slotHours || {}) } }));
+
+  const allFactors = await dbGetAll('factors');
+  const scopedFactors = allFactors.filter(f => f.profileId === targetId);
+  wizardFactorsBuffer = scopedFactors.length > 0
+    ? scopedFactors.map((f, idx) => ({ colorIndex: idx % 6, ...f }))
+    : DEFAULT_PROFILE_FACTORS.map(f => ({ ...f }));
+
+  await resetTreatmentEditorForm();
+  await updateWizardUI();
+  document.getElementById('onboardingModal').classList.remove('hidden');
+}
+
+async function updateWizardUI() {
+  document.getElementById('wizardStep1').classList.add('hidden');
+  document.getElementById('wizardStep2').classList.add('hidden');
+  document.getElementById('wizardStep3').classList.add('hidden');
+
+  const d1 = document.getElementById('dotStep1');
+  const d2 = document.getElementById('dotStep2');
+  const d3 = document.getElementById('dotStep3');
+
+  d1.className = 'w-2.5 h-2.5 rounded-full btn-secondary';
+  d2.className = 'w-2.5 h-2.5 rounded-full btn-secondary';
+  d3.className = 'w-2.5 h-2.5 rounded-full btn-secondary';
+
+  const prevBtn = document.getElementById('btnWizardPrev');
+  const nextBtn = document.getElementById('btnWizardNext');
+
+  if (wizardCurrentStep === 1) {
+    mountTreatmentEditorIn('managerFormMount');
+    document.getElementById('wizardStep1').classList.remove('hidden');
+    document.getElementById('wizardSubtitle').innerText = 'Étape 1 sur 3 : Profil & Métriques';
+    d1.className = 'w-2.5 h-2.5 rounded-full btn-primary';
+    prevBtn.disabled = true;
+    nextBtn.innerText = 'Suivant';
+  } else if (wizardCurrentStep === 2) {
+    mountTreatmentEditorIn('wizardStep2FormMount');
+    await resetTreatmentEditorForm();
+    document.getElementById('wizardStep2').classList.remove('hidden');
+    document.getElementById('wizardSubtitle').innerText = 'Étape 2 sur 3 : Traitements & Compléments';
+    d2.className = 'w-2.5 h-2.5 rounded-full btn-primary';
+    prevBtn.disabled = false;
+    nextBtn.innerText = 'Suivant';
+    renderWizardStep2TreatmentsList();
+  } else if (wizardCurrentStep === 3) {
+    mountTreatmentEditorIn('managerFormMount');
+    document.getElementById('wizardStep3').classList.remove('hidden');
+    document.getElementById('wizardSubtitle').innerText = 'Étape 3 sur 3 : Facteurs de bien-être';
+    d3.className = 'w-2.5 h-2.5 rounded-full btn-primary';
+    prevBtn.disabled = false;
+    nextBtn.innerText = wizardEditingProfileId ? 'Enregistrer les modifications' : 'Valider & Démarrer la cure';
+    renderWizardFactorsList();
+  }
+}
+
+async function openTreatmentsManagerModal() {
+  if (!activeProfileId) {
+    await openOnboardingWizard();
+    return;
+  }
+  mountTreatmentEditorIn('managerFormMount');
+  await resetTreatmentEditorForm();
+  await renderWizardTreatmentsList();
+  document.getElementById('treatmentsManagerModal')?.classList.remove('hidden');
+}
+
+function closeTreatmentsManagerModal() {
+  editingTreatmentTarget = null;
+  document.getElementById('treatmentsManagerModal')?.classList.add('hidden');
+  refreshDashboard();
+}
+
+function addCustomFactorInWizard() {
+  const labelInput = document.getElementById('wfCustomLabel');
+  const catSelect = document.getElementById('wfCustomCategory');
+  const label = labelInput?.value.trim();
+  const category = catSelect?.value || 'favorite';
+  if (!label) {
+    alert('Indiquez le nom du facteur de bien-être.');
+    return;
+  }
+  const alreadyExists = wizardFactorsBuffer.some(
+    f => f.label.trim().toLowerCase() === label.toLowerCase()
+  );
+  if (alreadyExists) {
+    alert('Ce facteur existe déjà dans la liste.');
+    return;
+  }
+
+  const slug = label.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  const nextColorIndex = wizardFactorsBuffer.length % 6;
+  wizardFactorsBuffer.push({
+    id: `f-custom-${Date.now()}-${slug}`,
+    label,
+    category,
+    defaultValue: 6,
+    colorIndex: nextColorIndex
+  });
+  labelInput.value = '';
+  renderWizardFactorsList();
+}
+
+function removeWizardFactor(index) {
+  wizardFactorsBuffer.splice(index, 1);
+  renderWizardFactorsList();
+}
+
+function renderWizardFactorsList() {
+  const container = document.getElementById('wizardFactorsList');
+  if (!container) return;
+  container.innerHTML = '';
+  wizardFactorsBuffer = sortWellbeingFactors(wizardFactorsBuffer);
+  wizardFactorsBuffer.forEach((f, idx) => {
+    const colorIdx = typeof f.colorIndex === 'number' ? (f.colorIndex % 6) : (idx % 6);
+    f.colorIndex = colorIdx;
+    const row = document.createElement('div');
+    row.className = `flex items-center justify-between p-2 rounded-lg theme-inner theme-border factor-color-${colorIdx} text-xs space-x-2`;
+    row.innerHTML = `
+      <div class="flex items-center space-x-2 flex-1">
+        <span class="w-2.5 h-2.5 rounded-full factor-dot-${colorIdx} flex-shrink-0"></span>
+        <span class="font-medium theme-text-heading">${f.label}</span>
+      </div>
+      <select onchange="updateWizardFactorCategory(${idx}, this.value)" class="input-theme text-xs px-2 py-1">
+        <option value="favorite" ${f.category === 'favorite' ? 'selected' : ''}>Principal</option>
+        <option value="secondary" ${f.category === 'secondary' ? 'selected' : ''}>Secondaire</option>
+        <option value="occasional" ${f.category === 'occasional' ? 'selected' : ''}>Ponctuel</option>
+      </select>
+      <button type="button" onclick="removeWizardFactor(${idx})" title="Supprimer ce facteur" class="badge-status-danger px-2 py-1 font-bold">✕</button>
+    `;
+    container.appendChild(row);
+  });
+}
+
+function updateWizardFactorCategory(index, cat) {
+  if (wizardFactorsBuffer[index]) {
+    wizardFactorsBuffer[index].category = cat;
+    renderWizardFactorsList();
+  }
+}
+
+
+
+function formatOptionalRange(minVal, maxVal, unit) {
+  const minClean = minVal.trim();
+  const maxClean = maxVal.trim();
+  if (!minClean && !maxClean) return '';
+  if (minClean && maxClean) return `${minClean} à ${maxClean} ${unit}`;
+  return `${minClean || maxClean} ${unit}`;
+}
+function formatTreatmentSlotsSummary(t) {
+  const slotHours = t.slotHours || {};
+  return (t.slots || []).map(s => (slotHours[s] ? `${s} (${slotHours[s]})` : s)).join(', ');
+}
+
+function buildTreatmentCardElement(t, onClickEditFn, onClickRemoveFn) {
+  const item = document.createElement('div');
+  item.className = 'flex items-center justify-between p-2 rounded-lg theme-inner theme-border text-xs';
+  const posologyHtml = t.posologyValue
+    ? `<div class="text-[10px] theme-text-muted">Posologie : ${t.posologyValue} (${t.posologyUnit || 'quantité'})</div>`
+    : '';
+  const stockHtml = t.stockAlertEnabled
+    ? `<div class="text-[10px] theme-text-subtle">Stock : ${t.stockRemaining} • Alerte ≤ ${t.stockThreshold} (${t.posologyUnit || 'quantité'})</div>`
+    : '';
+  const onsetHtml = t.onsetRange ? `<div class="text-[10px] theme-text-subtle">Latence thérapeutique : ${t.onsetRange}</div>` : '';
+  const optimalHtml = t.optimalRange ? `<div class="text-[10px] theme-text-subtle">Plateau thérapeutique : ${t.optimalRange}</div>` : '';
+
+  const infoDiv = document.createElement('div');
+  infoDiv.className = 'pr-2 flex-1 cursor-pointer hover:opacity-80 transition';
+  infoDiv.title = 'Cliquer pour modifier ce complément';
+  infoDiv.onclick = onClickEditFn;
+  infoDiv.innerHTML = `
+    <span class="font-bold theme-text-heading">${t.name} <span class="text-[10px] theme-text-subtle">✎</span></span>
+    <span class="theme-text-muted"> • ${t.form}</span>
+    ${posologyHtml}
+    ${stockHtml}
+    ${onsetHtml}
+    ${optimalHtml}
+    <div class="text-[10px] theme-text-subtle">Horaires : ${formatTreatmentSlotsSummary(t)}</div>
+  `;
+
+  const delBtn = document.createElement('button');
+  delBtn.type = 'button';
+  delBtn.className = 'badge-status-danger px-2 py-1 font-semibold flex-shrink-0';
+  delBtn.innerText = 'Retirer';
+  delBtn.onclick = (e) => {
+    e.stopPropagation();
+    onClickRemoveFn();
+  };
+
+  item.appendChild(infoDiv);
+  item.appendChild(delBtn);
+  return item;
+}
+
+function renderWizardStep2TreatmentsList() {
+  const container = document.getElementById('wizardStep2TreatmentList');
+  if (!container) return;
+  container.innerHTML = '';
+
+  if (wizardTreatmentsBuffer.length === 0) {
+    container.innerHTML = `<div class="theme-inner p-2.5 theme-border text-[11px] theme-text-subtle">Aucun complément dans la liste.</div>`;
+    return;
+  }
+
+  wizardTreatmentsBuffer.forEach((t, idx) => {
+    const card = buildTreatmentCardElement(
+      t,
+      () => populateTreatmentEditorForm(t, { context: 'wizard', index: idx }),
+      () => {
+        if (editingTreatmentTarget?.context === 'wizard' && editingTreatmentTarget.index === idx) {
+          resetTreatmentEditorForm();
+        }
+        wizardTreatmentsBuffer.splice(idx, 1);
+        renderWizardStep2TreatmentsList();
+      }
+    );
+    container.appendChild(card);
+  });
+}
+
+async function renderWizardTreatmentsList() {
+  const container = document.getElementById('wizardTreatmentList');
+  if (!container) return;
+  container.innerHTML = '';
+
+  const treatments = await getProfileTreatments();
+  if (treatments.length === 0) {
+    container.innerHTML = `<div class="theme-inner p-2.5 theme-border text-[11px] theme-text-subtle">Aucun complément enregistré pour ce profil. Utilisez le formulaire ci-dessous pour en ajouter.</div>`;
+    return;
+  }
+
+  treatments.forEach((t) => {
+    const card = buildTreatmentCardElement(
+      t,
+      () => populateTreatmentEditorForm(t, { context: 'manager', id: t.id }),
+      () => removeTreatmentFromManager(t.id)
+    );
+    container.appendChild(card);
+  });
+}
+
+function readTreatmentDataFromEditorForm() {
+  const name = document.getElementById('wtName').value.trim();
+  if (!name) {
+    alert('Indiquez le nom du produit.');
+    return null;
+  }
+
+  if (!wizardIntakeBlocks || wizardIntakeBlocks.length === 0) {
+    alert('Ajoutez au moins une prise.');
+    return null;
+  }
+
+  const normalizedBlocks = [];
+  const allSlots = [];
+  const slotHours = {};
+
+  for (let i = 0; i < wizardIntakeBlocks.length; i++) {
+    const blk = wizardIntakeBlocks[i];
+    const qty = parseFloat(blk.posologyValue);
+    if (isNaN(qty) || qty <= 0) {
+      alert(`Indiquez une posologie numérique valide pour la prise #${i + 1}.`);
+      return null;
+    }
+    if (!blk.time) {
+      alert(`Indiquez une heure de notification pour la prise #${i + 1}.`);
+      return null;
+    }
+
+    const slotKey = blk.moment === 'autre' ? blk.time : blk.moment;
+    if (!allSlots.includes(slotKey)) {
+      allSlots.push(slotKey);
+    }
+    slotHours[slotKey] = blk.time;
+
+    normalizedBlocks.push({
+      form: blk.form,
+      posologyValue: qty,
+      posologyUnit: getPosologyUnitForForm(blk.form),
+      moment: blk.moment,
+      slotKey,
+      time: blk.time
+    });
+  }
+
+  const primaryBlock = normalizedBlocks[0];
+  const form = primaryBlock.form;
+  const posologyValue = primaryBlock.posologyValue;
+  const posologyUnit = primaryBlock.posologyUnit;
+
+  const stockAlertEnabled = !!document.getElementById('wtStockAlertEnabled')?.checked;
+  let stockRemaining = null;
+  let stockThreshold = null;
+
+  if (stockAlertEnabled) {
+    stockRemaining = parseFloat(document.getElementById('wtStockInitial').value);
+    stockThreshold = parseFloat(document.getElementById('wtStockThreshold').value);
+    if (isNaN(stockRemaining) || stockRemaining < 0 || isNaN(stockThreshold) || stockThreshold < 0) {
+      alert('Renseignez un stock actuel et un seuil d’alerte valides.');
+      return null;
+    }
+  }
+
+  const onsetRange = formatOptionalRange(
+    document.getElementById('wtOnsetMin').value,
+    document.getElementById('wtOnsetMax').value,
+    document.getElementById('wtOnsetUnit').value
+  );
+  const optimalRange = formatOptionalRange(
+    document.getElementById('wtOptimalMin').value,
+    document.getElementById('wtOptimalMax').value,
+    document.getElementById('wtOptimalUnit').value
+  );
+
+  return {
+    name,
+    form,
+    posologyValue,
+    posologyUnit,
+    intakeBlocks: normalizedBlocks,
+    stockAlertEnabled,
+    stockRemaining,
+    stockThreshold,
+    onsetRange,
+    optimalRange,
+    slots: allSlots,
+    slotHours
+  };
+}
+
+async function submitTreatmentEditorForm() {
+  const payload = readTreatmentDataFromEditorForm();
+  if (!payload) return;
+
+  const isWizardVisible = !document.getElementById('onboardingModal')?.classList.contains('hidden');
+
+  if (isWizardVisible) {
+    if (editingTreatmentTarget?.context === 'wizard' && typeof editingTreatmentTarget.index === 'number') {
+      const existing = wizardTreatmentsBuffer[editingTreatmentTarget.index];
+      wizardTreatmentsBuffer[editingTreatmentTarget.index] = {
+        ...existing,
+        ...payload
+      };
+    } else {
+      wizardTreatmentsBuffer.push({
+        id: 't-' + Date.now(),
+        ...payload
+      });
+    }
+    await resetTreatmentEditorForm();
+    renderWizardStep2TreatmentsList();
+    return;
+  }
+
+  if (!activeProfileId) return;
+
+  if (editingTreatmentTarget?.context === 'manager' && editingTreatmentTarget.id) {
+    await dbPut('treatments', {
+      id: editingTreatmentTarget.id,
+      profileId: activeProfileId,
+      ...payload
+    });
+    window.AppLogger?.info('wizard.js::submitTreatmentEditorForm', 'Complément modifié', { id: editingTreatmentTarget.id, name: payload.name });
+  } else {
+    await dbPut('treatments', {
+      id: `${activeProfileId}_t-${Date.now()}`,
+      profileId: activeProfileId,
+      ...payload
+    });
+    window.AppLogger?.info('wizard.js::submitTreatmentEditorForm', 'Complément ajouté', { name: payload.name });
+  }
+
+  await resetTreatmentEditorForm();
+  await renderWizardTreatmentsList();
+  await refreshDashboard();
+}
+
+async function removeTreatmentFromManager(treatmentId) {
+  if (editingTreatmentTarget?.context === 'manager' && editingTreatmentTarget.id === treatmentId) {
+    await resetTreatmentEditorForm();
+  }
+  await dbDelete('treatments', treatmentId);
+  await renderWizardTreatmentsList();
+  await refreshDashboard();
+}
+
+async function finalizeWizard() {
+  const name = document.getElementById('obName').value.trim();
+  if (!name) {
+    alert('Veuillez renseigner votre prénom ou pseudonyme.');
+    return;
+  }
+
+  const isEditing = !!wizardEditingProfileId;
+  const targetProfileId = isEditing ? wizardEditingProfileId : ('p-' + Date.now());
+
+  const savedProfile = {
+    id: targetProfileId,
+    name,
+    age: parseInt(document.getElementById('obAge').value, 10) || null,
+    weight: parseFloat(document.getElementById('obWeight').value) || null,
+    notes: document.getElementById('obNotes').value.trim()
+  };
+
+  await dbPut('userProfiles', savedProfile);
+
+  // Synchroniser les traitements du profil
+  const existingTreatments = (await dbGetAll('treatments')).filter(t => t.profileId === targetProfileId);
+  const keepTreatmentIds = new Set(wizardTreatmentsBuffer.map(t => t.id));
+  for (const oldT of existingTreatments) {
+    if (!keepTreatmentIds.has(oldT.id)) {
+      await dbDelete('treatments', oldT.id);
+    }
+  }
+  for (const t of wizardTreatmentsBuffer) {
+    const scopedId = t.id.startsWith(`${targetProfileId}_`) ? t.id : `${targetProfileId}_${t.id}`;
+    await dbPut('treatments', { ...t, id: scopedId, profileId: targetProfileId });
+  }
+
+  // Synchroniser les facteurs de bien-être du profil
+  const existingFactors = (await dbGetAll('factors')).filter(f => f.profileId === targetProfileId);
+  const keepFactorIds = new Set(wizardFactorsBuffer.map(f => f.id));
+  for (const oldF of existingFactors) {
+    if (!keepFactorIds.has(oldF.id)) {
+      await dbDelete('factors', oldF.id);
+    }
+  }
+  for (const f of wizardFactorsBuffer) {
+    const scopedId = f.id.startsWith(`${targetProfileId}_`) ? f.id : `${targetProfileId}_${f.id}`;
+    await dbPut('factors', { ...f, id: scopedId, profileId: targetProfileId });
+  }
+
+  if (!activeProfileId || activeProfileId === targetProfileId) {
+    activeProfileId = targetProfileId;
+    const existingSettings = (await dbGet('settings', 'app_settings')) || { key: 'app_settings' };
+    existingSettings.activeProfileId = activeProfileId;
+    await dbPut('settings', existingSettings);
+    applyActiveProfileHeader(savedProfile);
+  }
+
+  window.AppLogger?.info(
+    'wizard.js::finalizeWizard',
+    isEditing ? 'Profil mis à jour' : 'Profil créé',
+    { profileId: targetProfileId }
+  );
+
+  mountTreatmentEditorIn('managerFormMount');
+  wizardEditingProfileId = null;
+  editingTreatmentTarget = null;
+  document.getElementById('onboardingModal').classList.add('hidden');
+  syncNativeDatePicker();
+  renderDateBands();
+  await refreshDashboard();
+}
+
+async function openProfilesModal() {
+  const profiles = await dbGetAll('userProfiles');
+  const list = document.getElementById('profilesListContainer');
+  list.innerHTML = '';
+
+  profiles.forEach(p => {
+    const isCurrent = (p.id === activeProfileId);
+    const card = document.createElement('div');
+    card.className = `p-2.5 rounded-xl flex items-center justify-between transition ${
+      isCurrent ? 'btn-secondary theme-border-strong' : 'theme-inner theme-border'
+    }`;
+    card.innerHTML = `
+      <div onclick="openEditProfileWizard('${p.id}')" title="Modifier les paramètres de ${p.name}" class="cursor-pointer flex-1 pr-2 hover:opacity-80 transition">
+        <div class="text-xs font-bold theme-text-heading">${p.name} <span class="text-[10px] theme-text-subtle">✎</span> ${isCurrent ? '<span class="badge-status-optimal text-[10px] ml-1">(Actif)</span>' : ''}</div>
+        <div class="text-[10px] theme-text-muted">${p.age ? p.age + ' ans' : ''} ${p.weight ? '• ' + p.weight + ' kg' : ''}</div>
+      </div>
+      <div class="flex items-center space-x-1.5">
+        <button onclick="openEditProfileWizard('${p.id}')" title="Modifier ce profil" class="px-2.5 py-1 btn-secondary text-xs">
+          ✎
+        </button>
+        <button onclick="switchActiveProfile('${p.id}')" class="px-2.5 py-1 ${isCurrent ? 'btn-secondary' : 'btn-primary'} text-xs">
+          ${isCurrent ? 'Actif' : 'Basculer'}
+        </button>
+        <button onclick="deleteProfile('${p.id}')" title="Supprimer ce profil" class="px-2.5 py-1 btn-danger text-xs font-bold">
+          ✕
+        </button>
+      </div>
+    `;
+    list.appendChild(card);
+  });
+
+  document.getElementById('profilesModal').classList.remove('hidden');
+}
+
+function closeProfilesModal() {
+  document.getElementById('profilesModal').classList.add('hidden');
+}
+
+async function switchActiveProfile(profileId) {
+  activeProfileId = profileId;
+  const existingSettings = (await dbGet('settings', 'app_settings')) || { key: 'app_settings' };
+  existingSettings.activeProfileId = activeProfileId;
+  await dbPut('settings', existingSettings);
+  const profile = await dbGet('userProfiles', profileId);
+  applyActiveProfileHeader(profile);
+  closeProfilesModal();
+  await refreshDashboard();
+}
+
+async function deleteProfile(profileId) {
+  const profile = await dbGet('userProfiles', profileId);
+  if (!profile) return;
+  if (!confirm(`Supprimer définitivement le profil « ${profile.name} » ainsi que ses compléments et son historique ?`)) {
+    return;
+  }
+
+  try {
+    await dbDelete('userProfiles', profileId);
+
+    const allTreatments = await dbGetAll('treatments');
+    for (const t of allTreatments) {
+      if (t.profileId === profileId) await dbDelete('treatments', t.id);
+    }
+
+    const allFactors = await dbGetAll('factors');
+    for (const f of allFactors) {
+      if (f.profileId === profileId) await dbDelete('factors', f.id);
+    }
+
+    const allLogs = await dbGetAll('dailyLogs');
+    for (const l of allLogs) {
+      if (l.profileId === profileId) await dbDelete('dailyLogs', l.id);
+    }
+
+    window.AppLogger?.warn('wizard.js::deleteProfile', 'Profil supprimé', { profileId, name: profile.name });
+
+    const remainingProfiles = await dbGetAll('userProfiles');
+    if (remainingProfiles.length === 0) {
+      activeProfileId = null;
+      const existingSettings = (await dbGet('settings', 'app_settings')) || { key: 'app_settings' };
+      existingSettings.activeProfileId = null;
+      await dbPut('settings', existingSettings);
+      closeProfilesModal();
+      openOnboardingWizard();
+      return;
+    }
+
+    if (activeProfileId === profileId) {
+      await switchActiveProfile(remainingProfiles[0].id);
+    } else {
+      await openProfilesModal();
+    }
+  } catch (err) {
+    window.AppLogger?.error('wizard.js::deleteProfile', 'Erreur suppression profil', err);
+    alert('Impossible de supprimer ce profil.');
+  }
+}
+
+function startNewProfileWizard() {
+  closeProfilesModal();
+  openOnboardingWizard();
+}

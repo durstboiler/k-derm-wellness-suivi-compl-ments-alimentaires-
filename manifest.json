@@ -1,0 +1,20 @@
+{
+  "name": "Suivi Compléments & Bien-être",
+  "short_name": "Bien-être",
+  "description": "Application souveraine et hors-ligne de suivi de compléments alimentaires et de bien-être quotidien.",
+  "start_url": "./Index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#3b2d26",
+  "theme_color": "#4a3931",
+  "lang": "fr",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

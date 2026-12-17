@@ -1,0 +1,2431 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Suivi Compléments & Bien-être</title>
+  
+  <meta name="theme-color" content="#2d201f" id="metaThemeColor">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Suivi Bien-être">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
+
+  <link rel="stylesheet" href="style.css?v=5">
+  <script src="logger.js"></script>
+</head>
+<body class="min-h-screen flex flex-col select-none pb-28 transition-colors duration-300">
+
+  <!-- ==================== ÉCRAN D'ACCUEIL BIENVEILLANT ==================== -->
+  <div id="welcomeSplash" class="fixed inset-0 z-50 flex flex-col items-center justify-center theme-splash text-center p-6 transition-opacity duration-700 pointer-events-auto">
+    <div class="relative flex flex-col items-center">
+      <div class="absolute -inset-10 rounded-full blur-3xl animate-pulse splash-halo glow-soft"></div>
+      
+      <div class="w-20 h-20 p-0.5 shadow-xl mb-5 flex items-center justify-center glow-card splash-badge-border">
+        <div class="w-full h-full theme-splash-icon flex items-center justify-center text-3xl">
+          🌸
+        </div>
+      </div>
+      
+      <span class="text-xs font-semibold uppercase tracking-widest theme-text-muted mb-1">Espace Sérénité</span>
+      <h2 class="text-2xl font-bold theme-text-heading tracking-tight" id="splashName">Bonjour</h2>
+      <p class="text-xs theme-text-subtle mt-2 max-w-xs font-light">Prenons un instant doux pour prendre soin de votre équilibre quotidien.</p>
+    </div>
+  </div>
+
+  <!-- ==================== EN-TÊTE PRINCIPAL ==================== -->
+  <header class="sticky top-0 z-30 theme-surface theme-border-b px-4 py-3 flex items-center justify-between shadow-md">
+    <div class="flex items-center space-x-3">
+      <div id="headerAvatarCircle" class="w-10 h-10 rounded-full btn-primary flex items-center justify-center font-bold shadow-inner uppercase">
+        U
+      </div>
+      <div>
+        <h1 class="text-sm font-semibold theme-text-heading leading-tight" id="headerProfileName">Profil Actif</h1>
+        <div class="flex items-center space-x-1.5">
+          <span class="w-2 h-2 status-indicator-dot inline-block"></span>
+          <span class="text-xs theme-text-muted">100% Souverain & Hors-ligne</span>
+        </div>
+      </div>
+    </div>
+    
+    <div class="flex items-center space-x-2">
+      <button id="btnExportData" class="touch-target px-3 btn-secondary text-xs font-medium flex items-center justify-center">
+        Export JSON
+      </button>
+      <button id="btnOpenProfiles" class="touch-target px-3 btn-primary text-xs font-semibold shadow">
+        Profils
+      </button>
+    </div>
+  </header>
+
+  <!-- ==================== CONTENU PRINCIPAL ==================== -->
+  <main class="flex-1 max-w-lg w-full mx-auto p-4 space-y-4">
+
+    <!-- 1. BANDEAU TEMPOREL -->
+    <section class="theme-surface p-3 theme-border glow-card space-y-3">
+      <div class="flex items-center justify-between px-1">
+        <div class="flex items-center space-x-2">
+          <label for="nativeDatePicker" class="text-xs font-medium uppercase tracking-wider theme-text-subtle cursor-pointer flex items-center space-x-1">
+            <span>📅</span>
+            <span id="dateLabelDisplay">Date</span>
+          </label>
+          <input type="date" id="nativeDatePicker" class="opacity-0 absolute w-0 h-0 pointer-events-none">
+          <button onclick="document.getElementById('nativeDatePicker').showPicker ? document.getElementById('nativeDatePicker').showPicker() : document.getElementById('nativeDatePicker').click()" class="text-[11px] theme-text-muted underline hover:opacity-80">
+            Choisir
+          </button>
+        </div>
+        <button id="btnToday" class="text-xs font-semibold px-3 py-1 btn-secondary">
+          Aujourd'hui
+        </button>
+      </div>
+
+      <!-- Ruban horizontal de J-7 à J+7 -->
+      <div id="dateScrollContainer" class="flex space-x-2 overflow-x-auto no-scrollbar py-1"></div>
+    </section>
+
+    <!-- 2. BANDEAU D'OBSERVANCE DES PRISES -->
+    <section class="theme-surface p-4 theme-border glow-card space-y-3">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-sm font-semibold theme-text-heading">Observance des Prises</h2>
+          <p class="text-[11px] theme-text-subtle">Cliquez pour valider la prise ou signaler un oubli</p>
+        </div>
+        <span id="adherenceScore" class="text-xs font-bold px-2.5 py-1 rounded-full btn-secondary shadow-inner">
+          0% validé
+        </span>
+      </div>
+
+      <!-- Jauge d'observance globale -->
+      <div class="w-full theme-inner h-2 rounded-full overflow-hidden theme-border">
+        <div id="adherenceProgressBar" class="adherence-bar-fill h-full w-0 transition-all duration-300"></div>
+      </div>
+
+      <!-- Créneaux Matin / Midi / Soir / Coucher -->
+      <div id="treatmentSlotsContainer" class="space-y-3 pt-1"></div>
+    </section>
+
+    <!-- 3. CARTE DES ÉVALUATIONS QUOTIDIENNES -->
+    <section class="theme-surface p-4 theme-border glow-card space-y-4">
+      <div class="flex items-center justify-between theme-border-b pb-2">
+        <div>
+          <h2 class="text-sm font-semibold theme-text-heading">Facteurs de Bien-être</h2>
+          <p class="text-xs theme-text-subtle">Évaluation quotidienne sur 10</p>
+        </div>
+        <div class="text-right">
+          <span class="text-xs theme-text-subtle block">Indice journalier</span>
+          <div class="flex items-center space-x-1 justify-end">
+            <span id="dailyAvgScore" class="text-base font-extrabold badge-status-optimal">--/10</span>
+            <span id="dailyAvgBadge" class="text-[10px] px-1.5 py-0.5 rounded hidden"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bouton Évaluation Rapide -->
+      <button onclick="openQuickEvalModal()" class="w-full py-2.5 px-3 btn-secondary text-xs font-bold flex items-center justify-center space-x-2 transition shadow">
+        <span>⚡</span>
+        <span>Évaluation Rapide (saisie 30s)</span>
+      </button>
+
+      <!-- Section Favoris -->
+      <div>
+        <div class="flex items-center justify-between mb-2">
+          <h3 class="text-xs font-bold uppercase tracking-wider theme-text-muted">Facteurs Favoris</h3>
+          <span class="text-[10px] theme-text-subtle">Priorité du jour</span>
+        </div>
+        <div id="favoriteFactorsList" class="space-y-3"></div>
+      </div>
+
+      <!-- Section Secondaires -->
+      <div class="pt-2 theme-border-t">
+        <div class="flex items-center justify-between mb-2">
+          <h3 class="text-xs font-bold uppercase tracking-wider theme-text-muted">Facteurs Secondaires</h3>
+          <span class="text-[10px] theme-text-subtle">Tous visibles</span>
+        </div>
+        <div id="secondaryFactorsList" class="space-y-3"></div>
+      </div>
+
+      <!-- Section Ponctuels -->
+      <div class="pt-2 theme-border-t">
+        <div class="flex items-center justify-between mb-2">
+          <h3 class="text-xs font-bold uppercase tracking-wider theme-text-muted">Tolérance & Signes Ponctuels</h3>
+          <span class="text-[10px] theme-text-subtle">Événements indésirables</span>
+        </div>
+        <div id="occasionalFactorsList" class="space-y-2"></div>
+      </div>
+
+      <!-- Section Notes Libres -->
+      <div class="pt-2 theme-border-t space-y-2">
+        <div class="flex items-center justify-between">
+          <label for="dailyNoteTextarea" class="text-xs font-bold uppercase tracking-wider theme-text-muted">Notes & Observations du jour</label>
+          <span id="noteSavedStatus" class="text-[10px] theme-text-subtle">Enregistré</span>
+        </div>
+        <textarea id="dailyNoteTextarea" rows="2" class="w-full p-2.5 input-theme text-xs transition resize-none" placeholder="Ressenti général, sommeil agité, repas particulier..."></textarea>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ==================== NAVIGATION INFÉRIEURE MOBILE ==================== -->
+  <nav class="fixed bottom-0 left-0 right-0 z-20 theme-surface theme-border-t px-2 py-2 flex justify-around items-center max-w-lg mx-auto shadow-2xl">
+    <button class="flex flex-col items-center justify-center theme-text-muted hover:opacity-100 touch-target px-2">
+      <span class="text-sm font-bold">Jour</span>
+      <span class="text-[10px]">Aujourd'hui</span>
+    </button>
+    <button id="btnNavReport" class="flex flex-col items-center justify-center theme-text-subtle hover:opacity-100 touch-target px-2">
+      <span class="text-sm">📋</span>
+      <span class="text-[10px]">Bilan</span>
+    </button>
+    <button id="btnNavAddTreatment" class="flex flex-col items-center justify-center theme-text-subtle hover:opacity-100 touch-target px-2">
+      <span class="text-sm font-bold">+</span>
+      <span class="text-[10px]">Traitement</span>
+    <button id="btnNavSettings" class="flex flex-col items-center justify-center theme-text-subtle hover:opacity-100 touch-target px-2">
+      <span class="text-sm">⚙️</span>
+      <span class="text-[10px]">Options</span>
+    </button>
+    <button id="btnNavDiagnostics" class="flex flex-col items-center justify-center theme-text-subtle hover:opacity-100 touch-target px-2">
+      <span class="text-sm">🩺</span>
+      <span class="text-[10px]">Logs</span>
+    </button>
+  </nav>
+    <button id="btnNavDiagnostics" class="flex flex-col items-center justify-center theme-text-subtle hover:opacity-100 touch-target px-2">
+      <span class="text-sm">🩺</span>
+      <span class="text-[10px]">Logs</span>
+    </button>
+  </nav>
+
+  <!-- ==================== MODALE ONBOARDING WIZARD ==================== -->
+  <div id="onboardingModal" class="fixed inset-0 z-50 modal-overlay backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="theme-surface theme-border-medium w-full max-w-md max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="p-4 theme-border-b flex items-center justify-between theme-inner-alt">
+        <div>
+          <h2 class="text-base font-bold theme-text-heading" id="wizardTitle">Configuration du Profil</h2>
+          <p class="text-xs theme-text-muted" id="wizardSubtitle">Étape 1 sur 3 : Métriques physiologiques</p>
+        </div>
+        <div class="flex space-x-1">
+          <span id="dotStep1" class="w-2.5 h-2.5 rounded-full btn-primary"></span>
+          <span id="dotStep2" class="w-2.5 h-2.5 rounded-full btn-secondary"></span>
+          <span id="dotStep3" class="w-2.5 h-2.5 rounded-full btn-secondary"></span>
+        </div>
+      </div>
+
+      <div class="p-4 overflow-y-auto flex-1 space-y-4">
+        <!-- Étape 1 -->
+        <div id="wizardStep1" class="space-y-3">
+          <div>
+            <label class="text-xs theme-text-muted block mb-1">Prénom ou pseudonyme</label>
+            <input type="text" id="obName" class="w-full px-3 py-2 input-theme text-sm" placeholder="Ex: Alex">
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="text-xs theme-text-muted block mb-1">Âge</label>
+              <input type="number" id="obAge" class="w-full px-3 py-2 input-theme text-sm" placeholder="35">
+            </div>
+            <div>
+              <label class="text-xs theme-text-muted block mb-1">Poids (kg)</label>
+              <input type="number" id="obWeight" class="w-full px-3 py-2 input-theme text-sm" placeholder="70">
+            </div>
+          </div>
+          <div>
+            <label class="text-xs theme-text-muted block mb-1">Allergies ou pathologies connues</label>
+            <input type="text" id="obNotes" class="w-full px-3 py-2 input-theme text-sm" placeholder="Ex: Aucune, intolérance gluten...">
+          </div>
+          <div class="space-y-2">
+            <label class="text-xs theme-text-muted block">Objectifs</label>
+            <div class="flex flex-wrap gap-1.5" id="obGoalsContainer">
+              <span class="goal-pill px-2.5 py-1 text-xs rounded-full btn-secondary cursor-pointer" onclick="toggleGoal(this)">Énergie</span>
+              <span class="goal-pill px-2.5 py-1 text-xs rounded-full btn-secondary cursor-pointer" onclick="toggleGoal(this)">Sommeil</span>
+              <span class="goal-pill px-2.5 py-1 text-xs rounded-full btn-secondary cursor-pointer" onclick="toggleGoal(this)">Digestion</span>
+              <span class="goal-pill px-2.5 py-1 text-xs rounded-full btn-secondary cursor-pointer" onclick="toggleGoal(this)">Articulations</span>
+            </div>
+            <div class="flex space-x-2">
+              <input type="text" id="obCustomGoalInput" class="flex-1 px-3 py-1.5 input-theme text-xs" placeholder="Ajouter un objectif personnalisé (ex: Stress, Immunité...)">
+              <button type="button" onclick="addCustomGoal()" class="px-3 py-1.5 btn-primary text-xs font-bold">+ Ajouter</button>
+            </div>
+          </div>
+              <input type="text" id="obCustomGoalInput" class="flex-1 px-3 py-1.5 input-theme text-xs" placeholder="Ajouter un objectif personnalisé (ex: Stress, Immunité...)">
+              <button type="button" onclick="addCustomGoal()" class="px-3 py-1.5 btn-primary text-xs font-bold">+ Ajouter</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Étape 2 -->
+        <div id="wizardStep2" class="space-y-4 hidden">
+          <p class="text-xs theme-text-muted">Compléments prévus pour votre cure :</p>
+          <div id="wizardTreatmentList" class="space-y-2"></div>
+          <div class="theme-inner p-3 theme-border space-y-2.5">
+            <h4 class="text-xs font-semibold theme-text-heading">Ajouter un produit</h4>
+            <input type="text" id="wtName" placeholder="Nom du complément" class="w-full px-3 py-1.5 input-theme text-xs">
+            <div class="grid grid-cols-2 gap-2">
+              <input type="text" id="wtDosage" placeholder="Dosage unitaire (ex: 300 mg / gélule)" class="w-full px-3 py-1.5 input-theme text-xs">
+              <select id="wtForm" class="w-full px-3 py-1.5 input-theme text-xs">
+                <option value="Gélule">Gélule</option>
+                <option value="Comprimé">Comprimé</option>
+                <option value="Gouttes">Gouttes</option>
+                <option value="Poudre">Poudre</option>
+                <option value="Ampoule">Ampoule</option>
+              </select>
+            </div>
+            <div>
+              <label for="wtPosology" class="text-[11px] theme-text-muted block mb-1">Posologie (quantité et rythme de prise)</label>
+              <input type="text" id="wtPosology" placeholder="Ex: 2 gélules / jour au repas" class="w-full px-3 py-1.5 input-theme text-xs">
+            </div>
+
+            <div class="space-y-1.5 pt-1 theme-border-t">
+              <div class="text-[11px] theme-text-muted">Latence thérapeutique — délai avant premiers effets <span class="theme-text-subtle">(Optionnel)</span></div>
+              <div class="grid grid-cols-3 gap-1.5">
+                <input type="number" min="0" id="wtOnsetMin" placeholder="Min" class="w-full px-2 py-1.5 input-theme text-xs">
+                <input type="number" min="0" id="wtOnsetMax" placeholder="Max" class="w-full px-2 py-1.5 input-theme text-xs">
+                <select id="wtOnsetUnit" class="w-full px-2 py-1.5 input-theme text-xs">
+                  <option value="jours">jours</option>
+                  <option value="semaines">semaines</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="space-y-1.5">
+              <div class="text-[11px] theme-text-muted">Plateau thérapeutique — durée des effets optimaux <span class="theme-text-subtle">(Optionnel)</span></div>
+              <div class="grid grid-cols-3 gap-1.5">
+                <input type="number" min="0" id="wtOptimalMin" placeholder="Min" class="w-full px-2 py-1.5 input-theme text-xs">
+                <input type="number" min="0" id="wtOptimalMax" placeholder="Max" class="w-full px-2 py-1.5 input-theme text-xs">
+                <select id="wtOptimalUnit" class="w-full px-2 py-1.5 input-theme text-xs">
+                  <option value="jours">jours</option>
+                  <option value="semaines" selected>semaines</option>
+                  <option value="mois">mois</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="pt-1 theme-border-t space-y-1.5">
+              <div class="text-[11px] theme-text-muted">Créneaux standards :</div>
+              <div class="flex flex-wrap gap-2 text-xs" id="wtSlotsGroup">
+                <label class="flex items-center space-x-1 cursor-pointer"><input type="checkbox" value="matin" class="theme-checkbox" checked><span>Matin</span></label>
+                <label class="flex items-center space-x-1 cursor-pointer"><input type="checkbox" value="midi" class="theme-checkbox"><span>Midi</span></label>
+                <label class="flex items-center space-x-1 cursor-pointer"><input type="checkbox" value="soir" class="theme-checkbox" checked><span>Soir</span></label>
+                <label class="flex items-center space-x-1 cursor-pointer"><input type="checkbox" value="coucher" class="theme-checkbox"><span>Coucher</span></label>
+              </div>
+              <div class="text-[11px] theme-text-muted pt-1">Ou heures précises :</div>
+              <div class="flex space-x-2">
+                <input type="time" id="wtExactTimeInput" value="08:00" class="flex-1 px-2 py-1 input-theme text-xs">
+                <button type="button" onclick="addExactTimeToWizard()" class="px-3 py-1 btn-secondary text-xs font-semibold">+ Heure</button>
+              </div>
+              <div id="wtExactTimesList" class="flex flex-wrap gap-1.5"></div>
+            </div>
+
+            <button onclick="addTreatmentFromWizard()" class="w-full py-2 btn-primary text-xs font-bold">
+              + Ajouter à la liste
+            </button>
+          </div>
+        </div>
+
+        <!-- Étape 3 -->
+        <div id="wizardStep3" class="space-y-3 hidden">
+          <p class="text-xs theme-text-muted">Catégorie de chaque facteur :</p>
+          <div id="wizardFactorsList" class="space-y-2"></div>
+        </div>
+      </div>
+
+      <div class="p-3 theme-border-t flex justify-between theme-inner-alt">
+        <button id="btnWizardPrev" class="px-4 py-2 btn-secondary text-xs disabled:opacity-30" disabled>
+          Précédent
+        </button>
+        <button id="btnWizardNext" class="px-4 py-2 btn-primary text-xs font-bold">
+          Suivant
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODALE MULTI-PROFILS ==================== -->
+  <div id="profilesModal" class="fixed inset-0 z-50 modal-overlay backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="theme-surface theme-border-medium w-full max-w-sm p-4 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between theme-border-b pb-2">
+        <h3 class="text-sm font-bold theme-text-heading">Changer de Profil</h3>
+        <button onclick="closeProfilesModal()" class="theme-text-subtle hover:opacity-100 text-lg font-bold">✕</button>
+      </div>
+      <div id="profilesListContainer" class="space-y-2 max-h-60 overflow-y-auto"></div>
+      <button onclick="startNewProfileWizard()" class="w-full py-2.5 btn-primary text-xs font-bold shadow">
+        + Créer un nouveau profil
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== MODALE ÉVALUATION RAPIDE ==================== -->
+  <div id="quickEvalModal" class="fixed inset-0 z-50 modal-overlay backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="theme-surface theme-border-medium w-full max-w-md max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="p-4 theme-border-b flex items-center justify-between theme-inner-alt">
+        <div>
+          <h3 class="text-sm font-bold theme-text-heading">Évaluation Rapide</h3>
+          <p class="text-[11px] theme-text-muted">Enregistrez tous vos facteurs en un coup d'œil</p>
+        </div>
+        <button onclick="closeQuickEvalModal()" class="theme-text-subtle hover:opacity-100 text-lg font-bold">✕</button>
+      </div>
+      <div id="quickEvalList" class="p-4 overflow-y-auto flex-1 space-y-3"></div>
+      <div class="p-3 theme-border-t flex justify-end theme-inner-alt">
+        <button onclick="closeQuickEvalModal()" class="px-4 py-2 btn-primary text-xs font-bold">
+          Terminer la saisie
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODALE FICHE DÉTAIL TRAITEMENT ==================== -->
+  <div id="treatmentDetailModal" class="fixed inset-0 z-50 modal-overlay backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="theme-surface theme-border-medium w-full max-w-sm p-4 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between theme-border-b pb-2">
+        <h3 class="text-sm font-bold theme-text-heading" id="tdModalTitle">Détail du Complément</h3>
+        <button onclick="closeTreatmentDetailModal()" class="theme-text-subtle hover:opacity-100 text-lg font-bold">✕</button>
+      </div>
+      <div id="tdModalContent" class="space-y-3 text-xs"></div>
+      <div class="flex space-x-2 pt-2 theme-border-t">
+        <button id="btnDeleteTreatment" class="flex-1 py-2 btn-danger text-xs font-semibold">
+          Supprimer
+        </button>
+        <button onclick="closeTreatmentDetailModal()" class="flex-1 py-2 btn-primary text-xs font-semibold">
+          Fermer
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODALE FICHE DÉTAIL FACTEUR ==================== -->
+  <div id="factorDetailModal" class="fixed inset-0 z-50 modal-overlay backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="theme-surface theme-border-medium w-full max-w-sm p-4 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between theme-border-b pb-2">
+        <h3 class="text-sm font-bold theme-text-heading" id="fdModalTitle">Tendance du Facteur</h3>
+        <button onclick="closeFactorDetailModal()" class="theme-text-subtle hover:opacity-100 text-lg font-bold">✕</button>
+      </div>
+      <div id="fdModalContent" class="space-y-3"></div>
+      <button onclick="closeFactorDetailModal()" class="w-full py-2 btn-primary text-xs font-semibold">
+        Fermer
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== MODALE BILAN DE CURE & ANALYSES ==================== -->
+  <div id="reportModal" class="fixed inset-0 z-50 modal-overlay backdrop-blur-sm hidden flex items-center justify-center p-3">
+    <div id="reportModalCard" class="theme-surface theme-border-medium w-full max-w-lg max-h-[92vh] flex flex-col shadow-2xl overflow-hidden text-xs">
+      
+      <!-- En-tête -->
+      <div id="reportModalHeader" class="p-4 theme-border-b flex items-center justify-between theme-inner-alt">
+        <div>
+          <h2 class="text-sm font-bold theme-text-heading">Bilan de Cure & Analyses Cliniques</h2>
+          <p class="text-[11px] theme-text-muted">Synthèse consolidée prête pour la consultation</p>
+        </div>
+        <button onclick="closeReportModal()" class="theme-text-subtle hover:opacity-100 text-lg font-bold">✕</button>
+      </div>
+
+      <!-- Contenu défilable -->
+      <div id="reportModalBody" class="p-4 overflow-y-auto flex-1 space-y-4">
+        
+        <!-- Synthèse globale -->
+        <section class="theme-inner p-3 theme-border space-y-2 print-box">
+          <div class="flex justify-between items-center theme-border-b pb-1.5">
+            <span class="font-bold theme-text-heading uppercase tracking-wider text-[11px] print-text">Observance Globale (30 jours)</span>
+            <span id="repAdherenceRate" class="font-bold badge-status-optimal text-sm">--%</span>
+          </div>
+          <div class="grid grid-cols-3 gap-2 text-center pt-1">
+            <div class="theme-surface p-2 theme-border print-box">
+              <span class="text-[10px] theme-text-muted block print-text">Jours suivis</span>
+              <span id="repDaysCount" class="font-bold theme-text-heading text-xs print-text">0</span>
+            </div>
+            <div class="theme-surface p-2 theme-border print-box">
+              <span class="text-[10px] theme-text-muted block print-text">Prises validées</span>
+              <span id="repDosesTaken" class="font-bold badge-status-optimal text-xs">0</span>
+            </div>
+            <div class="theme-surface p-2 theme-border print-box">
+              <span class="text-[10px] theme-text-muted block print-text">Prises sautées</span>
+              <span id="repDosesMissed" class="font-bold badge-status-danger text-xs">0</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Dynamique des facteurs -->
+        <section class="theme-inner p-3 theme-border space-y-2 print-box">
+          <h3 class="font-bold theme-text-heading uppercase tracking-wider text-[11px] print-text">Évolution des Facteurs de Santé</h3>
+          <div id="repFactorsProgress" class="space-y-1.5"></div>
+        </section>
+
+        <!-- Pharmacocinétique -->
+        <section class="theme-inner p-3 theme-border space-y-2 print-box">
+          <div class="flex justify-between items-center">
+            <div>
+              <h3 class="font-bold theme-text-heading uppercase tracking-wider text-[11px] print-text">Simulation Pharmacocinétique</h3>
+              <p class="text-[10px] theme-text-subtle print-text">Estimation de saturation plasmatique sur 14 jours</p>
+            </div>
+            <span class="text-[10px] px-2 py-0.5 btn-secondary">k_el = 0.5</span>
+          </div>
+          <div class="w-full theme-inner-alt p-2 rounded-lg theme-border flex flex-col items-center">
+            <svg id="pharmacokineticSvg" class="w-full h-24 overflow-visible"></svg>
+            <div class="flex justify-between w-full text-[9px] theme-text-subtle pt-1 theme-border-t">
+              <span>J -14</span>
+              <span>J -7</span>
+              <span>Aujourd'hui</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Corrélations de Pearson -->
+        <section class="theme-inner p-3 theme-border space-y-2 print-box">
+          <h3 class="font-bold theme-text-heading uppercase tracking-wider text-[11px] print-text">Corrélations Observance / Bien-être</h3>
+          <p class="text-[10px] theme-text-subtle print-text">Algorithme statistique mesurant l'impact réel de vos prises</p>
+          <div id="repCorrelationsList" class="space-y-1.5"></div>
+        </section>
+
+        <!-- Tolérance clinique -->
+        <section class="theme-inner p-3 theme-border space-y-2 print-box">
+          <h3 class="font-bold theme-text-heading uppercase tracking-wider text-[11px] print-text">Tolérance & Signes Cliniques Signalés</h3>
+          <div id="repOccasionalSummary" class="theme-text-muted space-y-1"></div>
+        </section>
+
+      </div>
+
+      <!-- Actions -->
+      <div id="reportModalActions" class="p-3 theme-border-t flex space-x-2 theme-inner-alt">
+        <button onclick="copyReportText()" class="flex-1 py-2 btn-secondary font-medium text-xs">
+          📋 Copier pour praticien
+        </button>
+        <button onclick="window.print()" class="flex-1 py-2 btn-primary font-bold text-xs shadow">
+          🖨️ Imprimer / PDF
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ==================== MODALE PARAMÈTRES & OPTIONS ==================== -->
+  <div id="settingsModal" class="fixed inset-0 z-50 modal-overlay backdrop-blur-sm hidden flex items-center justify-center p-3">
+    <div class="theme-surface theme-border-medium w-full max-w-lg max-h-[92vh] flex flex-col shadow-2xl overflow-hidden text-xs">
+      
+      <!-- En-tête -->
+      <div class="p-4 theme-border-b flex items-center justify-between theme-inner-alt">
+        <div>
+          <h2 class="text-sm font-bold theme-text-heading">Options, Rappels & Données</h2>
+          <p class="text-[11px] theme-text-muted">Contrôle local, alertes et ergonomie</p>
+        </div>
+        <button onclick="closeSettingsModal()" class="theme-text-subtle hover:opacity-100 text-lg font-bold">✕</button>
+      </div>
+
+      <!-- Corps défilable -->
+      <div class="p-4 overflow-y-auto flex-1 space-y-4">
+        
+        <!-- 1. RAPPELS -->
+        <section class="theme-inner p-3 theme-border space-y-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="font-bold theme-text-heading uppercase tracking-wider text-[11px]">Rappels de Prise</h3>
+              <p class="text-[10px] theme-text-subtle">Notifications locales programmées</p>
+            </div>
+            <button id="btnRequestNotify" onclick="requestNotificationAccess()" class="px-2.5 py-1 btn-primary text-[11px] font-semibold">
+              Activer les alertes
+            </button>
+          </div>
+          <div class="grid grid-cols-2 gap-2 pt-1 text-[11px]">
+            <div class="theme-surface p-2 theme-border flex items-center justify-between">
+              <span class="theme-text-muted">🌅 Matin</span>
+              <input type="time" id="timeSlot_matin" value="08:00" onchange="saveTimeSlotPreference('matin', this.value)" class="input-theme px-1.5 py-0.5 text-xs">
+            </div>
+            <div class="theme-surface p-2 theme-border flex items-center justify-between">
+              <span class="theme-text-muted">☀️ Midi</span>
+              <input type="time" id="timeSlot_midi" value="12:30" onchange="saveTimeSlotPreference('midi', this.value)" class="input-theme px-1.5 py-0.5 text-xs">
+            </div>
+            <div class="theme-surface p-2 theme-border flex items-center justify-between">
+              <span class="theme-text-muted">🌆 Soir</span>
+              <input type="time" id="timeSlot_soir" value="19:30" onchange="saveTimeSlotPreference('soir', this.value)" class="input-theme px-1.5 py-0.5 text-xs">
+            </div>
+            <div class="theme-surface p-2 theme-border flex items-center justify-between">
+              <span class="theme-text-muted">🌙 Coucher</span>
+              <input type="time" id="timeSlot_coucher" value="22:30" onchange="saveTimeSlotPreference('coucher', this.value)" class="input-theme px-1.5 py-0.5 text-xs">
+            </div>
+          </div>
+          <button onclick="testNotificationAlert()" class="w-full py-1.5 btn-secondary text-[11px]">
+            🔔 Tester une alerte instantanée
+          </button>
+        </section>
+
+        <!-- 2. SOUVERAINETÉ & FICHIERS -->
+        <section class="theme-inner p-3 theme-border space-y-3">
+          <h3 class="font-bold theme-text-heading uppercase tracking-wider text-[11px]">Souveraineté des Données</h3>
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="exportDatabaseToJson()" class="p-2.5 btn-secondary text-left">
+              <div class="font-semibold theme-text-heading">📥 Exporter JSON</div>
+              <div class="text-[10px] theme-text-subtle">Sauvegarde complète</div>
+            </button>
+            <label class="p-2.5 btn-secondary cursor-pointer block text-left">
+              <div class="font-semibold theme-text-heading">📤 Importer JSON</div>
+              <div class="text-[10px] theme-text-subtle">Restaurer un fichier</div>
+              <input type="file" id="importJsonFileInput" accept=".json" onchange="handleImportJsonFile(event)" class="hidden">
+            </label>
+          </div>
+          <button onclick="generateRealisticDemoData()" class="w-full py-2 btn-secondary text-[11px] font-medium">
+            🧪 Générer 30 jours de simulation réaliste (Données de test)
+          </button>
+        </section>
+
+        <!-- 3. GESTION DES THÈMES & CONFORT VISUEL -->
+        <section class="theme-inner p-3 theme-border space-y-3">
+          <h3 class="font-bold theme-text-heading uppercase tracking-wider text-[11px]">Univers Visuel & Confort de Lecture</h3>
+          
+          <!-- Sélecteur des 4 univers de couleurs -->
+          <div class="space-y-1.5">
+            <span class="theme-text-muted font-medium text-[11px] block">Palette chromatique :</span>
+            <div class="grid grid-cols-2 gap-2" id="paletteSelectionGroup">
+              <button onclick="applyPalette('peche')" data-palette="peche" class="p-2.5 rounded-xl btn-secondary text-left transition flex items-center justify-between">
+                <div>
+                  <div class="font-bold text-xs theme-text-heading">🌸 Pêche & Cacao</div>
+                  <div class="text-[9px] theme-text-subtle">Poudré & Rosé</div>
+                </div>
+                <div class="flex space-x-1">
+                  <span class="w-3 h-3 rounded-full swatch-peche-accent"></span>
+                  <span class="w-3 h-3 rounded-full swatch-peche-bg"></span>
+                </div>
+              </button>
+              <button onclick="applyPalette('lin')" data-palette="lin" class="p-2.5 rounded-xl btn-secondary text-left transition flex items-center justify-between">
+                <div>
+                  <div class="font-bold text-xs theme-text-heading">🌾 Lin & Miel</div>
+                  <div class="text-[9px] theme-text-subtle">Solaire & Écru</div>
+                </div>
+                <div class="flex space-x-1">
+                  <span class="w-3 h-3 rounded-full swatch-lin-accent"></span>
+                  <span class="w-3 h-3 rounded-full swatch-lin-bg"></span>
+                </div>
+              </button>
+              <button onclick="applyPalette('terracotta')" data-palette="terracotta" class="p-2.5 rounded-xl btn-secondary text-left transition flex items-center justify-between">
+                <div>
+                  <div class="font-bold text-xs theme-text-heading">🏺 Terracotta</div>
+                  <div class="text-[9px] theme-text-subtle">Grès & Toscane</div>
+                </div>
+                <div class="flex space-x-1">
+                  <span class="w-3 h-3 rounded-full swatch-terracotta-accent"></span>
+                  <span class="w-3 h-3 rounded-full swatch-terracotta-bg"></span>
+                </div>
+              </button>
+              <button onclick="applyPalette('kozo')" data-palette="kozo" class="p-2.5 rounded-xl btn-secondary text-left transition flex items-center justify-between">
+                <div>
+                  <div class="font-bold text-xs theme-text-heading">🏮 Papier Kozo</div>
+                  <div class="text-[9px] theme-text-subtle">Lanterne & Nectar</div>
+                </div>
+                <div class="flex space-x-1">
+                  <span class="w-3 h-3 rounded-full swatch-kozo-accent"></span>
+                  <span class="w-3 h-3 rounded-full swatch-kozo-bg"></span>
+                </div>
+              </button>
+            </div>
+          </div>
+
+          <!-- Bascule d'ambiance Clair / Sombre -->
+          <div class="flex items-center justify-between pt-2 theme-border-t">
+            <div>
+              <span class="theme-text-muted font-medium block">Luminosité</span>
+              <span class="text-[10px] theme-text-subtle" id="currentThemeLabel">Crépuscule Pêche & Cacao Poudré</span>
+            </div>
+            <button id="btnToggleTheme" onclick="toggleTheme()" class="px-3 py-1.5 btn-secondary text-xs font-semibold flex items-center space-x-1.5">
+              <span id="themeToggleIcon">☀️</span>
+              <span id="themeToggleText">Passer en Clair</span>
+            </button>
+          </div>
+
+          <!-- Sélecteur de taille de police -->
+          <div class="pt-2 theme-border-t">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="theme-text-muted">Taille de police :</span>
+              <span id="activeFontSizeDisplay" class="font-bold theme-text-muted text-xs">16 px</span>
+            </div>
+            <div class="grid grid-cols-4 gap-1.5" id="fontSizeButtonsGroup">
+              <button onclick="applyExactFontSize(14)" data-px="14" class="py-1.5 btn-secondary text-xs font-semibold">14 px</button>
+              <button onclick="applyExactFontSize(16)" data-px="16" class="py-1.5 btn-primary text-xs font-bold">16 px</button>
+              <button onclick="applyExactFontSize(18)" data-px="18" class="py-1.5 btn-secondary text-xs font-semibold">18 px</button>
+              <button onclick="applyExactFontSize(20)" data-px="20" class="py-1.5 btn-secondary text-xs font-semibold">20 px</button>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between pt-1 theme-border-t">
+            <span class="theme-text-muted">Contraste renforcé :</span>
+            <input type="checkbox" id="chkHighContrast" onchange="toggleHighContrast(this.checked)" class="theme-checkbox">
+          </div>
+        </section>
+
+        <!-- 4. ZONE DE DANGER -->
+        <section class="p-3 badge-box-danger flex items-center justify-between">
+          <div>
+            <div class="font-bold text-[11px]">Remise à zéro complète</div>
+            <div class="text-[10px] opacity-80">Purge l'ensemble de la base IndexedDB</div>
+          </div>
+          <button onclick="purgeEntireDatabase()" class="px-3 py-1.5 btn-danger font-bold text-xs">
+            Purger
+          </button>
+        </section>
+
+      </div>
+
+      <!-- Pied -->
+      <div class="p-3 theme-border-t flex justify-end theme-inner-alt">
+        <button onclick="closeSettingsModal()" class="px-4 py-2 btn-primary font-bold text-xs">
+          Fermer
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ==================== MODALE DIAGNOSTICS & LOGS ==================== -->
+  <div id="diagnosticsModal" class="fixed inset-0 z-50 modal-overlay backdrop-blur-sm hidden flex items-center justify-center p-3">
+    <div class="theme-surface theme-border-medium w-full max-w-lg max-h-[90vh] flex flex-col shadow-2xl overflow-hidden text-xs">
+      <div class="p-4 theme-border-b flex items-center justify-between theme-inner-alt">
+        <div>
+          <h2 class="text-sm font-bold theme-text-heading">Diagnostics & Journal Système (app.log)</h2>
+          <p class="text-[11px] theme-text-muted">État hors-ligne, Service Worker & logs de session</p>
+        </div>
+        <button onclick="closeDiagnosticsModal()" class="theme-text-subtle hover:opacity-100 text-lg font-bold">✕</button>
+      </div>
+      <div class="p-4 overflow-y-auto flex-1 space-y-3">
+        <div class="grid grid-cols-3 gap-2 text-center">
+          <div class="theme-inner p-2 theme-border">
+            <span class="text-[10px] theme-text-muted block">Réseau</span>
+            <span id="diagNetStatus" class="font-bold text-xs">--</span>
+          </div>
+          <div class="theme-inner p-2 theme-border">
+            <span class="text-[10px] theme-text-muted block">Service Worker</span>
+            <span id="diagSwStatus" class="font-bold text-xs">--</span>
+          </div>
+          <div class="theme-inner p-2 theme-border">
+            <span class="text-[10px] theme-text-muted block">IndexedDB</span>
+            <span id="diagDbStatus" class="font-bold text-xs">--</span>
+          </div>
+        </div>
+        <pre id="diagLogOutput" class="diag-log-box theme-inner theme-border p-3 text-[11px] overflow-x-auto"></pre>
+      </div>
+      <div class="p-3 theme-border-t flex space-x-2 theme-inner-alt">
+        <button onclick="refreshDiagnosticsView()" class="flex-1 py-2 btn-secondary font-semibold text-xs">🔄 Rafraîchir</button>
+        <button onclick="copyDiagnosticsLogs()" class="flex-1 py-2 btn-secondary font-semibold text-xs">📋 Copier</button>
+        <button onclick="closeDiagnosticsModal()" class="flex-1 py-2 btn-primary font-bold text-xs">Fermer</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODALE DIAGNOSTICS & LOGS ==================== -->
+  <div id="diagnosticsModal" class="fixed inset-0 z-50 modal-overlay backdrop-blur-sm hidden flex items-center justify-center p-3">
+    <div class="theme-surface theme-border-medium w-full max-w-lg max-h-[90vh] flex flex-col shadow-2xl overflow-hidden text-xs">
+      <div class="p-4 theme-border-b flex items-center justify-between theme-inner-alt">
+        <div>
+          <h2 class="text-sm font-bold theme-text-heading">Diagnostics & Journal Système (app.log)</h2>
+          <p class="text-[11px] theme-text-muted">État hors-ligne, Service Worker & logs de session</p>
+        </div>
+        <button onclick="closeDiagnosticsModal()" class="theme-text-subtle hover:opacity-100 text-lg font-bold">✕</button>
+      </div>
+      <div class="p-4 overflow-y-auto flex-1 space-y-3">
+        <div class="grid grid-cols-3 gap-2 text-center">
+          <div class="theme-inner p-2 theme-border">
+            <span class="text-[10px] theme-text-muted block">Réseau</span>
+            <span id="diagNetStatus" class="font-bold text-xs">--</span>
+          </div>
+          <div class="theme-inner p-2 theme-border">
+            <span class="text-[10px] theme-text-muted block">Service Worker</span>
+            <span id="diagSwStatus" class="font-bold text-xs">--</span>
+          </div>
+          <div class="theme-inner p-2 theme-border">
+            <span class="text-[10px] theme-text-muted block">IndexedDB</span>
+            <span id="diagDbStatus" class="font-bold text-xs">--</span>
+          </div>
+        </div>
+        <pre id="diagLogOutput" class="diag-log-box theme-inner theme-border p-3 text-[11px] overflow-x-auto"></pre>
+      </div>
+      <div class="p-3 theme-border-t flex space-x-2 theme-inner-alt">
+        <button onclick="refreshDiagnosticsView()" class="flex-1 py-2 btn-secondary font-semibold text-xs">🔄 Rafraîchir</button>
+        <button onclick="copyDiagnosticsLogs()" class="flex-1 py-2 btn-secondary font-semibold text-xs">📋 Copier</button>
+        <button onclick="closeDiagnosticsModal()" class="flex-1 py-2 btn-primary font-bold text-xs">Fermer</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== SCRIPT ET LOGIQUE MÉTIER ==================== -->
+  <script>
+    const DB_NAME = 'k-derm-wellness-db';
+    const DB_VERSION = 1;
+    let dbInstance = null;
+
+    let activeProfileId = null;
+    let currentDate = new Date().toISOString().split('T')[0];
+
+    let wizardCurrentStep = 1;
+    let wizardTreatmentsBuffer = [];
+    let wizardFactorsBuffer = [];
+    let wizardExactTimesBuffer = [];
+    let wizardExactTimesBuffer = [];
+
+    // Correspondance des titres complets des 8 thèmes
+    const THEME_NAMES = {
+      peche: { light: 'Aube Poudrée & Pêche Lactée', dark: 'Crépuscule Pêche & Cacao Poudré' },
+      lin: { light: 'Lin Naturel & Miel Doré', dark: 'Nuit Ambrée & Chêne Fumé' },
+      terracotta: { light: 'Terracotta Pastel & Grès', dark: 'Soirée Toscane & Terre Cuite' },
+      kozo: { light: 'Papier Kozo & Nectar d’Abricot', dark: 'Lanterne Japonaise & Nectar' }
+    };
+
+    // --- INDEXEDDB HELPERS ---
+    function openDatabase() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, DB_VERSION);
+        req.onupgradeneeded = (e) => {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains('userProfiles')) db.createObjectStore('userProfiles', { keyPath: 'id' });
+          if (!db.objectStoreNames.contains('treatments')) db.createObjectStore('treatments', { keyPath: 'id' });
+          if (!db.objectStoreNames.contains('factors')) db.createObjectStore('factors', { keyPath: 'id' });
+          if (!db.objectStoreNames.contains('dailyLogs')) db.createObjectStore('dailyLogs', { keyPath: 'date' });
+          if (!db.objectStoreNames.contains('settings')) db.createObjectStore('settings', { keyPath: 'key' });
+        };
+        req.onsuccess = (e) => { dbInstance = e.target.result; resolve(dbInstance); };
+        req.onerror = (e) => reject(e.target.error);
+      });
+    }
+
+    function dbPut(store, data) {
+      return new Promise((resolve, reject) => {
+        const tx = dbInstance.transaction(store, 'readwrite');
+        const req = tx.objectStore(store).put(data);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    function dbGet(store, key) {
+      return new Promise((resolve, reject) => {
+        const tx = dbInstance.transaction(store, 'readonly');
+        const req = tx.objectStore(store).get(key);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    function dbGetAll(store) {
+      return new Promise((resolve, reject) => {
+        const tx = dbInstance.transaction(store, 'readonly');
+        const req = tx.objectStore(store).getAll();
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    // --- GESTION DYNAMIQUE DES THÈMES & PALETTES ---
+    function getCurrentPalette() {
+      if (document.body.classList.contains('theme-lin')) return 'lin';
+      if (document.body.classList.contains('theme-terracotta')) return 'terracotta';
+      if (document.body.classList.contains('theme-kozo')) return 'kozo';
+      return 'peche';
+    }
+
+    function updateThemeUI(isLight) {
+      const palette = getCurrentPalette();
+      const label = document.getElementById('currentThemeLabel');
+      const btnText = document.getElementById('themeToggleText');
+      const btnIcon = document.getElementById('themeToggleIcon');
+
+      const currentFullName = THEME_NAMES[palette][isLight ? 'light' : 'dark'];
+      if (label) label.innerText = currentFullName;
+      if (btnText) btnText.innerText = isLight ? 'Passer en Sombre' : 'Passer en Clair';
+      if (btnIcon) btnIcon.innerText = isLight ? '🌙' : '☀️';
+
+      const surfaceColor = getComputedStyle(document.body).getPropertyValue('--bg-surface').trim();
+      if (surfaceColor) {
+        document.getElementById('metaThemeColor')?.setAttribute('content', surfaceColor);
+      }
+    }
+
+    async function applyPalette(paletteName, save = true) {
+      document.body.classList.remove('theme-peche', 'theme-lin', 'theme-terracotta', 'theme-kozo');
+      document.body.classList.add(`theme-${paletteName}`);
+
+      // Mise à jour de l'apparence des boutons de sélection dans la modale
+      document.querySelectorAll('#paletteSelectionGroup button').forEach(btn => {
+        if (btn.getAttribute('data-palette') === paletteName) {
+          btn.classList.add('theme-border-strong', 'btn-primary');
+          btn.classList.remove('btn-secondary');
+        } else {
+          btn.classList.remove('theme-border-strong', 'btn-primary');
+          btn.classList.add('btn-secondary');
+        }
+      });
+
+      const isLight = document.body.classList.contains('light-theme');
+      updateThemeUI(isLight);
+
+      if (save) {
+        const settings = (await dbGet('settings', 'app_settings')) || { key: 'app_settings' };
+        settings.palette = paletteName;
+        await dbPut('settings', settings);
+      }
+
+      await refreshDashboard();
+    }
+
+    async function toggleTheme() {
+      const isLight = document.body.classList.toggle('light-theme');
+      updateThemeUI(isLight);
+
+      const settings = (await dbGet('settings', 'app_settings')) || { key: 'app_settings' };
+      settings.theme = isLight ? 'light' : 'dark';
+      await dbPut('settings', settings);
+      
+      await refreshDashboard();
+    }
+
+    // --- SERVICE WORKER (MODE HORS-LIGNE ANDROID) ---
+    async function registerServiceWorker() {
+      if (!('serviceWorker' in navigator)) {
+        window.AppLogger?.warn('Index.html::registerServiceWorker', 'Service Worker non supporté par ce navigateur');
+        return;
+      }
+      try {
+        const reg = await navigator.serviceWorker.register('./sw.js');
+        window.AppLogger?.info('Index.html::registerServiceWorker', 'Service Worker actif pour le mode hors-ligne', { scope: reg.scope });
+      } catch (err) {
+        window.AppLogger?.error('Index.html::registerServiceWorker', 'Échec enregistrement Service Worker (HTTPS ou localhost requis)', err);
+      }
+    }
+
+    // --- INITIALISATION & SYNCHRONISATION ---
+    async function initApp() {
+      try {
+        window.AppLogger?.info('Index.html::initApp', 'Démarrage application Suivi Compléments & Bien-être');
+        await registerServiceWorker();
+        await openDatabase();
+      } catch (err) {
+        window.AppLogger?.error('Index.html::initApp', 'Erreur critique ouverture base IndexedDB', err);
+        return;
+      }
+
+      const profiles = await dbGetAll('userProfiles');
+      const settings = await dbGet('settings', 'app_settings');
+
+      // Chargement de la palette préférée (par défaut 'peche')
+      const savedPalette = settings?.palette || 'peche';
+      await applyPalette(savedPalette, false);
+
+      // Chargement du mode clair/sombre
+      if (settings?.theme === 'light') {
+        document.body.classList.add('light-theme');
+        updateThemeUI(true);
+      } else {
+        updateThemeUI(false);
+      }
+
+      if (settings?.fontSizePx) {
+        applyExactFontSize(settings.fontSizePx, false);
+      }
+
+      if (!profiles || profiles.length === 0) {
+        dismissSplashScreen();
+        openOnboardingWizard();
+      } else {
+        activeProfileId = settings?.activeProfileId || profiles[0].id;
+        const currentProf = profiles.find(p => p.id === activeProfileId) || profiles[0];
+        applyActiveProfileHeader(currentProf);
+        showReassuringSplash(currentProf.name);
+        syncNativeDatePicker();
+        renderDateBands();
+        await refreshDashboard();
+      }
+
+      setupNotesListener();
+    }
+
+    function showReassuringSplash(profileName) {
+      const splash = document.getElementById('welcomeSplash');
+      const nameEl = document.getElementById('splashName');
+      if (nameEl) nameEl.innerText = `Bonjour, ${profileName}`;
+
+      setTimeout(() => {
+        dismissSplashScreen();
+      }, 1600);
+    }
+
+    function dismissSplashScreen() {
+      const splash = document.getElementById('welcomeSplash');
+      if (!splash) return;
+      splash.style.opacity = '0';
+      setTimeout(() => {
+        splash.style.display = 'none';
+      }, 700);
+    }
+
+    async function applyExactFontSize(pxSize, save = true) {
+      document.documentElement.style.fontSize = `${pxSize}px`;
+      const displayEl = document.getElementById('activeFontSizeDisplay');
+      if (displayEl) displayEl.innerText = `${pxSize} px`;
+
+      document.querySelectorAll('#fontSizeButtonsGroup button').forEach(btn => {
+        if (parseInt(btn.getAttribute('data-px'), 10) === pxSize) {
+          btn.className = 'py-1.5 btn-primary text-xs font-bold transition';
+        } else {
+          btn.className = 'py-1.5 btn-secondary text-xs font-semibold transition';
+        }
+      });
+
+      if (save) {
+        const settings = (await dbGet('settings', 'app_settings')) || { key: 'app_settings' };
+        settings.fontSizePx = pxSize;
+        await dbPut('settings', settings);
+      }
+    }
+
+    function applyActiveProfileHeader(profile) {
+      if (!profile) return;
+      document.getElementById('headerProfileName').innerText = profile.name;
+      document.getElementById('headerAvatarCircle').innerText = profile.name.charAt(0) || 'U';
+    }
+
+    // --- BANDEAU TEMPOREL ---
+    function syncNativeDatePicker() {
+      const picker = document.getElementById('nativeDatePicker');
+      picker.value = currentDate;
+      
+      const parts = currentDate.split('-');
+      const d = new Date(parts[0], parts[1] - 1, parts[2]);
+      const formatted = d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
+      document.getElementById('dateLabelDisplay').innerText = formatted;
+    }
+
+    document.getElementById('nativeDatePicker').addEventListener('change', (e) => {
+      if (e.target.value) {
+        currentDate = e.target.value;
+        syncNativeDatePicker();
+        renderDateBands();
+        refreshDashboard();
+      }
+    });
+
+    function renderDateBands() {
+      const container = document.getElementById('dateScrollContainer');
+      container.innerHTML = '';
+      const base = new Date(currentDate + 'T12:00:00');
+
+      for (let i = -7; i <= 7; i++) {
+        const d = new Date(base);
+        d.setDate(base.getDate() + i);
+        const iso = d.toISOString().split('T')[0];
+        const isSelected = (iso === currentDate);
+
+        const btn = document.createElement('button');
+        btn.className = `flex-shrink-0 flex flex-col items-center justify-center w-12 py-2 rounded-xl transition touch-target ${
+          isSelected 
+            ? 'btn-primary font-bold shadow-md scale-105' 
+            : 'btn-secondary'
+        }`;
+        btn.innerHTML = `
+          <span class="text-[10px] uppercase">${d.toLocaleDateString('fr-FR', { weekday: 'short' })}</span>
+          <span class="text-sm">${d.getDate()}</span>
+        `;
+        btn.onclick = () => {
+          currentDate = iso;
+          syncNativeDatePicker();
+          renderDateBands();
+          refreshDashboard();
+        };
+        container.appendChild(btn);
+
+        if (isSelected) {
+          setTimeout(() => {
+            btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+          }, 50);
+        }
+      }
+    }
+
+    // --- JOURNAL QUOTIDIEN ---
+    async function getOrCreateDailyLog(dateStr) {
+      let log = await dbGet('dailyLogs', dateStr);
+      if (!log) {
+        log = {
+          date: dateStr,
+          adherence: {},
+          evaluations: {},
+          occasional: {},
+          notes: ""
+        };
+      }
+      if (typeof log.adherence === 'object') {
+        for (const k in log.adherence) {
+          if (typeof log.adherence[k] === 'string') {
+            log.adherence[k] = { status: log.adherence[k], timestamp: null };
+          }
+        }
+      }
+      return log;
+    }
+
+    // --- OBSERVANCE DES PRISES ---
+    const TIME_SLOTS = [
+      { id: 'matin', label: 'Matin (Réveil / Déjeuner)', icon: '🌅' },
+      { id: 'midi', label: 'Midi (Déjeuner)', icon: '☀️' },
+      { id: 'soir', label: 'Soir (Dîner)', icon: '🌆' },
+      { id: 'coucher', label: 'Coucher (Nuit)', icon: '🌙' }
+    ];
+
+    async function renderTreatmentBands(dailyLog, allTreatments) {
+      const container = document.getElementById('treatmentSlotsContainer');
+      container.innerHTML = '';
+
+      let totalSlotsCount = 0;
+      let takenSlotsCount = 0;
+
+      const standardIds = TIME_SLOTS.map(s => s.id);
+      const customTimeSet = new Set();
+      allTreatments.forEach(t => {
+        (t.slots || []).forEach(s => {
+          if (!standardIds.includes(s)) customTimeSet.add(s);
+        });
+      });
+      const dynamicSlots = [
+        ...TIME_SLOTS,
+        ...Array.from(customTimeSet).sort().map(timeVal => ({
+          id: timeVal,
+          label: `Horaire précis (${timeVal})`,
+          icon: '⏰'
+        }))
+      ];
+
+      dynamicSlots.forEach(slot => {
+      const standardIds = TIME_SLOTS.map(s => s.id);
+      const customTimeSet = new Set();
+      allTreatments.forEach(t => {
+        (t.slots || []).forEach(s => {
+          if (!standardIds.includes(s)) customTimeSet.add(s);
+        });
+      });
+      const dynamicSlots = [
+        ...TIME_SLOTS,
+        ...Array.from(customTimeSet).sort().map(timeVal => ({
+          id: timeVal,
+          label: `Horaire précis (${timeVal})`,
+          icon: '⏰'
+        }))
+      ];
+
+      dynamicSlots.forEach(slot => {
+        const slotTreatments = allTreatments.filter(t => t.slots && t.slots.includes(slot.id));
+        if (slotTreatments.length === 0) return;
+
+        const slotBlock = document.createElement('div');
+        slotBlock.className = 'theme-inner p-3 theme-border';
+
+        let innerHTML = `
+          <div class="flex items-center justify-between text-[11px] font-semibold theme-text-muted mb-2 uppercase tracking-wide">
+            <span>${slot.icon} ${slot.label}</span>
+          </div>
+          <div class="space-y-2">
+        `;
+
+        slotTreatments.forEach(t => {
+          totalSlotsCount++;
+          const key = `${t.id}_${slot.id}`;
+          const adRecord = dailyLog.adherence[key] || { status: 'pending', timestamp: null };
+          const status = adRecord.status || 'pending';
+          const timeStr = adRecord.timestamp ? `à ${adRecord.timestamp}` : '';
+
+          if (status === 'taken') takenSlotsCount++;
+
+          let statusBadge = '<span class="text-xs theme-text-subtle">En attente</span>';
+          let itemBoxStyle = 'theme-surface theme-border';
+          if (status === 'taken') {
+            statusBadge = `<span class="text-xs badge-status-optimal font-bold">✓ Pris ${timeStr}</span>`;
+            itemBoxStyle = 'badge-box-optimal';
+          } else if (status === 'missed') {
+            statusBadge = '<span class="text-xs badge-status-danger font-bold">✕ Sauté</span>';
+            itemBoxStyle = 'badge-box-danger';
+          }
+
+          const posologySuffix = t.posology ? ` • ${t.posology}` : '';
+
+          innerHTML += `
+            <div class="flex items-center justify-between p-2.5 rounded-lg ${itemBoxStyle} transition">
+              <div onclick="openTreatmentDetailModal('${t.id}')" class="cursor-pointer pr-2 flex-1">
+                <span class="text-xs font-medium theme-text-heading block hover:opacity-80">${t.name} ℹ️</span>
+                <span class="text-[10px] theme-text-muted">${t.dosage} • ${t.form}${posologySuffix}</span>
+              </div>
+              <button onclick="toggleAdherence('${key}')" class="touch-target px-3 py-1 rounded-lg theme-surface theme-border text-xs font-semibold hover:border-strong transition shadow flex-shrink-0">
+                ${statusBadge}
+              </button>
+            </div>
+          `;
+        });
+
+        innerHTML += `</div>`;
+        slotBlock.innerHTML = innerHTML;
+        container.appendChild(slotBlock);
+      });
+      });
+
+      const scoreEl = document.getElementById('adherenceScore');
+      const progressBar = document.getElementById('adherenceProgressBar');
+
+      if (totalSlotsCount === 0) {
+        scoreEl.innerText = 'Aucune prise programmée';
+        progressBar.style.width = '0%';
+      } else {
+        const pct = Math.round((takenSlotsCount / totalSlotsCount) * 100);
+        scoreEl.innerText = `${pct}% validé (${takenSlotsCount}/${totalSlotsCount})`;
+        progressBar.style.width = `${pct}%`;
+      }
+    }
+
+    async function toggleAdherence(slotKey) {
+      const log = await getOrCreateDailyLog(currentDate);
+      const curRecord = log.adherence[slotKey] || { status: 'pending', timestamp: null };
+      const curStatus = curRecord.status;
+
+      let nextStatus = 'pending';
+      let nextTimestamp = null;
+
+      if (curStatus === 'pending') {
+        nextStatus = 'taken';
+        const now = new Date();
+        nextTimestamp = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      } else if (curStatus === 'taken') {
+        nextStatus = 'missed';
+        nextTimestamp = null;
+      } else {
+        nextStatus = 'pending';
+        nextTimestamp = null;
+      }
+
+      log.adherence[slotKey] = { status: nextStatus, timestamp: nextTimestamp };
+      await dbPut('dailyLogs', log);
+      refreshDashboard();
+    }
+
+    // --- CARTE DES ÉVALUATIONS ---
+    function getStatusClassForScore(val) {
+      if (val >= 8) return 'badge-status-optimal';
+      if (val >= 6) return 'badge-status-good';
+      if (val >= 4) return 'badge-status-warning';
+      return 'badge-status-danger';
+    }
+
+    async function renderEvaluationFactors(dailyLog, allFactors) {
+      const fav = document.getElementById('favoriteFactorsList');
+      const sec = document.getElementById('secondaryFactorsList');
+      const occ = document.getElementById('occasionalFactorsList');
+
+      fav.innerHTML = '';
+      sec.innerHTML = '';
+      occ.innerHTML = '';
+
+      let sum = 0;
+      let count = 0;
+
+      allFactors.forEach(factor => {
+        if (factor.category === 'occasional') {
+          const checked = !!dailyLog.occasional[factor.id];
+          const div = document.createElement('div');
+          div.className = 'flex items-center justify-between p-2.5 rounded-lg theme-inner theme-border';
+          div.innerHTML = `
+            <span class="text-xs font-medium theme-text-main">${factor.label}</span>
+            <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleOccasional('${factor.id}', this.checked)" class="theme-checkbox">
+          `;
+          occ.appendChild(div);
+          return;
+        }
+
+        const val = dailyLog.evaluations[factor.id] !== undefined ? dailyLog.evaluations[factor.id] : (factor.defaultValue ?? 5);
+        sum += val;
+        count++;
+
+        const statusClass = getStatusClassForScore(val);
+
+        const el = document.createElement('div');
+        el.className = 'theme-inner p-3 theme-border space-y-2 glow-card';
+        el.innerHTML = `
+          <div class="flex justify-between items-center text-xs">
+            <span onclick="openFactorDetailModal('${factor.id}')" class="font-medium theme-text-heading cursor-pointer hover:opacity-80 flex items-center space-x-1">
+              <span>${factor.label}</span>
+              <span class="text-[10px] theme-text-subtle">📈</span>
+            </span>
+            <span class="font-bold ${statusClass}" id="val_${factor.id}">${val}/10</span>
+          </div>
+          <div class="drag-slider-track" id="track_${factor.id}">
+            <div class="drag-slider-fill" id="fill_${factor.id}" style="width: ${val * 10}%;"></div>
+            <div class="drag-slider-thumb flex items-center justify-center font-bold text-[10px]" 
+                 id="thumb_${factor.id}" style="left: calc(${val * 10}% - 16px);">
+              <span id="thumbVal_${factor.id}">${val}</span>
+            </div>
+          </div>
+        `;
+
+        if (factor.category === 'favorite') {
+          fav.appendChild(el);
+        } else {
+          sec.appendChild(el);
+        }
+      });
+
+      const avgScoreEl = document.getElementById('dailyAvgScore');
+      const badgeEl = document.getElementById('dailyAvgBadge');
+
+      if (count > 0) {
+        const avg = (sum / count).toFixed(1);
+        avgScoreEl.innerText = `${avg}/10`;
+        avgScoreEl.className = `text-base font-extrabold ${getStatusClassForScore(parseFloat(avg))}`;
+
+        badgeEl.classList.remove('hidden');
+        if (avg >= 8) {
+          badgeEl.innerText = 'Optimal';
+          badgeEl.className = 'text-[10px] px-1.5 py-0.5 rounded badge-box-optimal';
+        } else if (avg >= 6) {
+          badgeEl.innerText = 'Bon';
+          badgeEl.className = 'text-[10px] px-1.5 py-0.5 rounded badge-box-good';
+        } else if (avg >= 4) {
+          badgeEl.innerText = 'Moyen';
+          badgeEl.className = 'text-[10px] px-1.5 py-0.5 rounded badge-box-warning';
+        } else {
+          badgeEl.innerText = 'Difficile';
+          badgeEl.className = 'text-[10px] px-1.5 py-0.5 rounded badge-box-danger';
+        }
+      } else {
+        avgScoreEl.innerText = '--/10';
+        badgeEl.classList.add('hidden');
+      }
+
+      document.getElementById('dailyNoteTextarea').value = dailyLog.notes || '';
+    }
+
+    async function updateSlider(factorId, value) {
+      const valNum = parseInt(value, 10);
+      const valDisplay = document.getElementById(`val_${factorId}`);
+      valDisplay.innerText = `${valNum}/10`;
+      valDisplay.className = `font-bold ${getStatusClassForScore(valNum)}`;
+
+      const log = await getOrCreateDailyLog(currentDate);
+      log.evaluations[factorId] = valNum;
+      await dbPut('dailyLogs', log);
+
+      const factors = await dbGetAll('factors');
+      const numFactors = factors.filter(f => f.category !== 'occasional');
+      let sum = 0;
+      numFactors.forEach(f => {
+        sum += (log.evaluations[f.id] !== undefined ? log.evaluations[f.id] : (f.defaultValue ?? 5));
+      });
+      const avg = (sum / numFactors.length).toFixed(1);
+      const avgScoreEl = document.getElementById('dailyAvgScore');
+      avgScoreEl.innerText = `${avg}/10`;
+      avgScoreEl.className = `text-base font-extrabold ${getStatusClassForScore(parseFloat(avg))}`;
+    }
+
+    async function toggleOccasional(factorId, checked) {
+      const log = await getOrCreateDailyLog(currentDate);
+      log.occasional[factorId] = checked;
+      await dbPut('dailyLogs', log);
+    }
+
+    let noteDebounceTimer = null;
+    function setupNotesListener() {
+      const textarea = document.getElementById('dailyNoteTextarea');
+      const statusEl = document.getElementById('noteSavedStatus');
+
+      textarea.addEventListener('input', () => {
+        statusEl.innerText = 'Modification...';
+        statusEl.className = 'text-[10px] badge-status-warning';
+
+        clearTimeout(noteDebounceTimer);
+        noteDebounceTimer = setTimeout(async () => {
+          const log = await getOrCreateDailyLog(currentDate);
+          log.notes = textarea.value;
+          await dbPut('dailyLogs', log);
+          statusEl.innerText = 'Enregistré';
+          statusEl.className = 'text-[10px] theme-text-subtle';
+        }, 600);
+      });
+    }
+
+    async function refreshDashboard() {
+      const log = await getOrCreateDailyLog(currentDate);
+      const treatments = await dbGetAll('treatments');
+      const factors = await dbGetAll('factors');
+
+      await renderTreatmentBands(log, treatments);
+      await renderEvaluationFactors(log, factors);
+      attachStrictDragListeners(factors);
+    }
+
+    function attachStrictDragListeners(factors) {
+      factors.filter(f => f.category !== 'occasional').forEach(f => {
+        const track = document.getElementById(`track_${f.id}`);
+        const thumb = document.getElementById(`thumb_${f.id}`);
+        const fill = document.getElementById(`fill_${f.id}`);
+        const display = document.getElementById(`val_${f.id}`);
+        const thumbVal = document.getElementById(`thumbVal_${f.id}`);
+        if (!track || !thumb) return;
+
+        let isDragging = false;
+        let startX = 0;
+        let hasMoved = false;
+
+        const onTouchStart = (e) => {
+          isDragging = true;
+          hasMoved = false;
+          startX = e.touches ? e.touches[0].clientX : e.clientX;
+          thumb.style.transition = 'none';
+          fill.style.transition = 'none';
+        };
+
+        const onTouchMove = (e) => {
+          if (!isDragging) return;
+          const currentX = e.touches ? e.touches[0].clientX : e.clientX;
+          if (Math.abs(currentX - startX) > 4) {
+            hasMoved = true;
+          }
+          if (!hasMoved) return;
+
+          const rect = track.getBoundingClientRect();
+          let ratio = (currentX - rect.left) / rect.width;
+          ratio = Math.max(0, Math.min(1, ratio));
+          const score = Math.round(ratio * 10);
+
+          fill.style.width = `${ratio * 100}%`;
+          thumb.style.left = `calc(${ratio * 100}% - 16px)`;
+          display.innerText = `${score}/10`;
+          display.className = `font-bold ${getStatusClassForScore(score)}`;
+          thumbVal.innerText = score;
+        };
+
+        const onTouchEnd = async () => {
+          if (!isDragging) return;
+          isDragging = false;
+          thumb.style.transition = '';
+          fill.style.transition = '';
+
+          if (hasMoved) {
+            const currentScore = parseInt(thumbVal.innerText, 10);
+            await updateSlider(f.id, currentScore);
+          }
+        };
+
+        thumb.addEventListener('touchstart', onTouchStart, { passive: true });
+        window.addEventListener('touchmove', onTouchMove, { passive: true });
+        window.addEventListener('touchend', onTouchEnd);
+
+        thumb.addEventListener('mousedown', onTouchStart);
+        window.addEventListener('mousemove', onTouchMove);
+        window.addEventListener('mouseup', onTouchEnd);
+      });
+    }
+
+    // --- ONBOARDING & PROFILS ---
+    function openOnboardingWizard() {
+      wizardCurrentStep = 1;
+      wizardExactTimesBuffer = [];
+      wizardTreatmentsBuffer = [
+        {
+          id: 't-' + Date.now() + '-1',
+          name: 'Magnésium Bisglycinate',
+          form: 'Gélule',
+          dosage: '150 mg / gélule',
+          posology: '2 gélules / jour',
+          onsetRange: '7 à 14 jours',
+          optimalRange: '4 à 8 semaines',
+          slots: ['matin', 'soir']
+        },
+        {
+          id: 't-' + Date.now() + '-2',
+          name: 'Vitamine D3 + K2',
+          form: 'Gouttes',
+          dosage: '1000 UI / goutte',
+          posology: '2 gouttes / jour',
+          onsetRange: '2 à 4 semaines',
+          optimalRange: '2 à 3 mois',
+          slots: ['matin']
+        }
+      ];
+      wizardFactorsBuffer = [
+        { id: 'f-1', label: 'Qualité du Sommeil', category: 'favorite', defaultValue: 7 },
+        { id: 'f-2', label: 'Niveau d’Énergie', category: 'favorite', defaultValue: 6 },
+        { id: 'f-3', label: 'Confort Digestif', category: 'secondary', defaultValue: 8 },
+        { id: 'f-4', label: 'Clarté Mentale', category: 'secondary', defaultValue: 7 },
+        { id: 'f-5', label: 'Trouble Digestif (Nausée/Ballonnement)', category: 'occasional', type: 'boolean' }
+      ];
+
+      document.getElementById('obName').value = '';
+      document.getElementById('obAge').value = '';
+      document.getElementById('obWeight').value = '';
+      document.getElementById('obNotes').value = '';
+      if (document.getElementById('obCustomGoalInput')) document.getElementById('obCustomGoalInput').value = '';
+      renderWizardExactTimes();
+
+      updateWizardUI();
+      document.getElementById('onboardingModal').classList.remove('hidden');
+    }
+
+    function updateWizardUI() {
+      document.getElementById('wizardStep1').classList.add('hidden');
+      document.getElementById('wizardStep2').classList.add('hidden');
+      document.getElementById('wizardStep3').classList.add('hidden');
+
+      const d1 = document.getElementById('dotStep1');
+      const d2 = document.getElementById('dotStep2');
+      const d3 = document.getElementById('dotStep3');
+
+      d1.className = 'w-2.5 h-2.5 rounded-full btn-secondary';
+      d2.className = 'w-2.5 h-2.5 rounded-full btn-secondary';
+      d3.className = 'w-2.5 h-2.5 rounded-full btn-secondary';
+
+      const prevBtn = document.getElementById('btnWizardPrev');
+      const nextBtn = document.getElementById('btnWizardNext');
+
+      if (wizardCurrentStep === 1) {
+        document.getElementById('wizardStep1').classList.remove('hidden');
+        document.getElementById('wizardSubtitle').innerText = 'Étape 1 sur 3 : Profil & Métriques';
+        d1.className = 'w-2.5 h-2.5 rounded-full btn-primary';
+        prevBtn.disabled = true;
+        nextBtn.innerText = 'Suivant';
+      } else if (wizardCurrentStep === 2) {
+        document.getElementById('wizardStep2').classList.remove('hidden');
+        document.getElementById('wizardSubtitle').innerText = 'Étape 2 sur 3 : Traitements & Compléments';
+        d2.className = 'w-2.5 h-2.5 rounded-full btn-primary';
+        prevBtn.disabled = false;
+        nextBtn.innerText = 'Suivant';
+        renderWizardTreatmentsList();
+      } else if (wizardCurrentStep === 3) {
+        document.getElementById('wizardStep3').classList.remove('hidden');
+        document.getElementById('wizardSubtitle').innerText = 'Étape 3 sur 3 : Facteurs & Objectifs de suivi';
+        d3.className = 'w-2.5 h-2.5 rounded-full btn-primary';
+        prevBtn.disabled = false;
+        nextBtn.innerText = 'Valider & Démarrer la cure';
+        syncGoalsToWizardFactors();
+        renderWizardFactorsList();
+      }
+    }
+
+    function toggleGoal(el) {
+      if (el.classList.contains('btn-primary')) {
+        el.className = 'goal-pill px-2.5 py-1 text-xs rounded-full btn-secondary cursor-pointer';
+      } else {
+        el.className = 'goal-pill px-2.5 py-1 text-xs rounded-full btn-primary cursor-pointer';
+      }
+    }
+
+    function addCustomGoal() {
+      const input = document.getElementById('obCustomGoalInput');
+      const val = input.value.trim();
+      if (!val) return;
+
+      const container = document.getElementById('obGoalsContainer');
+      const existing = Array.from(container.querySelectorAll('.goal-pill')).find(
+        el => el.innerText.trim().toLowerCase() === val.toLowerCase()
+      );
+      if (existing) {
+        existing.className = 'goal-pill px-2.5 py-1 text-xs rounded-full btn-primary cursor-pointer';
+        input.value = '';
+        return;
+      }
+
+      const pill = document.createElement('span');
+      pill.className = 'goal-pill px-2.5 py-1 text-xs rounded-full btn-primary cursor-pointer';
+      pill.innerText = val;
+      pill.onclick = function() { toggleGoal(this); };
+      container.appendChild(pill);
+      input.value = '';
+    }
+
+    function addExactTimeToWizard() {
+      const timeVal = document.getElementById('wtExactTimeInput').value;
+      if (!timeVal) return;
+      if (!wizardExactTimesBuffer.includes(timeVal)) {
+        wizardExactTimesBuffer.push(timeVal);
+        wizardExactTimesBuffer.sort();
+        renderWizardExactTimes();
+      }
+    }
+
+    function removeExactTimeFromWizard(timeVal) {
+      wizardExactTimesBuffer = wizardExactTimesBuffer.filter(t => t !== timeVal);
+      renderWizardExactTimes();
+    }
+
+    function renderWizardExactTimes() {
+      const container = document.getElementById('wtExactTimesList');
+      if (!container) return;
+      container.innerHTML = '';
+      wizardExactTimesBuffer.forEach(t => {
+        const chip = document.createElement('span');
+        chip.className = 'px-2 py-1 rounded-full btn-primary text-[11px] flex items-center space-x-1';
+        chip.innerHTML = `<span>⏰ ${t}</span><button type="button" onclick="removeExactTimeFromWizard('${t}')" class="ml-1 font-bold">✕</button>`;
+        container.appendChild(chip);
+      });
+    }
+
+    function formatOptionalRange(minVal, maxVal, unit) {
+      const minClean = minVal.trim();
+      const maxClean = maxVal.trim();
+      if (!minClean && !maxClean) return '';
+      if (minClean && maxClean) return `${minClean} à ${maxClean} ${unit}`;
+      return `${minClean || maxClean} ${unit}`;
+    }
+
+    function renderWizardTreatmentsList() {
+      const container = document.getElementById('wizardTreatmentList');
+      container.innerHTML = '';
+      wizardTreatmentsBuffer.forEach((t, idx) => {
+        const item = document.createElement('div');
+        item.className = 'flex items-center justify-between p-2 rounded-lg theme-inner theme-border text-xs';
+        const posologyHtml = t.posology ? `<div class="text-[10px] theme-text-muted">Posologie : ${t.posology}</div>` : '';
+        const onsetHtml = t.onsetRange ? `<div class="text-[10px] theme-text-subtle">Latence thérapeutique : ${t.onsetRange}</div>` : '';
+        const optimalHtml = t.optimalRange ? `<div class="text-[10px] theme-text-subtle">Plateau thérapeutique : ${t.optimalRange}</div>` : '';
+        item.innerHTML = `
+          <div>
+            <span class="font-bold theme-text-heading">${t.name}</span>
+            <span class="theme-text-muted"> • ${t.dosage} (${t.form})</span>
+            ${posologyHtml}
+            ${onsetHtml}
+            ${optimalHtml}
+            <div class="text-[10px] theme-text-subtle">Prises : ${t.slots.join(', ')}</div>
+          </div>
+          <button onclick="removeWizardTreatment(${idx})" class="badge-status-danger px-2 py-1">Retirer</button>
+        `;
+        container.appendChild(item);
+      });
+    }
+
+    function addTreatmentFromWizard() {
+      const name = document.getElementById('wtName').value.trim();
+      const dosage = document.getElementById('wtDosage').value.trim() || 'Standard';
+      const posology = document.getElementById('wtPosology').value.trim();
+      const form = document.getElementById('wtForm').value;
+      const checkedSlots = Array.from(document.querySelectorAll('#wtSlotsGroup input:checked')).map(el => el.value);
+      const allSlots = [...checkedSlots, ...wizardExactTimesBuffer];
+
+      if (!name) {
+        alert("Indiquez le nom du produit.");
+        return;
+      }
+      if (allSlots.length === 0) {
+        alert("Cochez au moins un créneau ou ajoutez une heure précise.");
+        return;
+      }
+
+      const onsetRange = formatOptionalRange(
+        document.getElementById('wtOnsetMin').value,
+        document.getElementById('wtOnsetMax').value,
+        document.getElementById('wtOnsetUnit').value
+      );
+      const optimalRange = formatOptionalRange(
+        document.getElementById('wtOptimalMin').value,
+        document.getElementById('wtOptimalMax').value,
+        document.getElementById('wtOptimalUnit').value
+      );
+
+      wizardTreatmentsBuffer.push({
+        id: 't-' + Date.now(),
+        name,
+        dosage,
+        posology,
+        form,
+        onsetRange,
+        optimalRange,
+        slots: allSlots
+      });
+
+      document.getElementById('wtName').value = '';
+      document.getElementById('wtDosage').value = '';
+      document.getElementById('wtPosology').value = '';
+      document.getElementById('wtOnsetMin').value = '';
+      document.getElementById('wtOnsetMax').value = '';
+      document.getElementById('wtOptimalMin').value = '';
+      document.getElementById('wtOptimalMax').value = '';
+      wizardExactTimesBuffer = [];
+      renderWizardExactTimes();
+      renderWizardTreatmentsList();
+    }
+
+    function removeWizardTreatment(index) {
+      wizardTreatmentsBuffer.splice(index, 1);
+      renderWizardTreatmentsList();
+    }
+
+    function syncGoalsToWizardFactors() {
+      const selectedGoals = Array.from(document.querySelectorAll('#obGoalsContainer .btn-primary')).map(el => el.innerText.trim());
+      wizardFactorsBuffer = wizardFactorsBuffer.filter(f => !f.fromGoal);
+
+      selectedGoals.forEach((goalLabel, idx) => {
+        const alreadyExists = wizardFactorsBuffer.some(
+          f => f.label.toLowerCase() === goalLabel.toLowerCase()
+        );
+        if (!alreadyExists) {
+          wizardFactorsBuffer.unshift({
+            id: 'f-goal-' + idx + '-' + goalLabel.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+            label: goalLabel,
+            category: 'favorite',
+            defaultValue: 6,
+            fromGoal: true
+          });
+        }
+      });
+    }
+
+    function renderWizardFactorsList() {
+      const container = document.getElementById('wizardFactorsList');
+      container.innerHTML = '';
+      wizardFactorsBuffer.forEach((f, idx) => {
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between p-2 rounded-lg theme-inner theme-border text-xs';
+        const goalBadge = f.fromGoal ? '<span class="text-[10px] px-1.5 py-0.5 rounded badge-box-optimal ml-1">Objectif</span>' : '';
+        row.innerHTML = `
+          <span class="font-medium theme-text-heading">${f.label}${goalBadge}</span>
+          <select onchange="updateWizardFactorCategory(${idx}, this.value)" class="input-theme text-xs px-2 py-1">
+            <option value="favorite" ${f.category === 'favorite' ? 'selected' : ''}>Favori</option>
+            <option value="secondary" ${f.category === 'secondary' ? 'selected' : ''}>Secondaire</option>
+            <option value="occasional" ${f.category === 'occasional' ? 'selected' : ''}>Ponctuel</option>
+          </select>
+        `;
+        container.appendChild(row);
+      });
+    }
+
+    function updateWizardFactorCategory(index, cat) {
+      wizardFactorsBuffer[index].category = cat;
+    }
+
+    document.getElementById('btnWizardPrev').onclick = () => {
+      if (wizardCurrentStep > 1) {
+        wizardCurrentStep--;
+        updateWizardUI();
+      }
+    };
+
+    document.getElementById('btnWizardNext').onclick = async () => {
+      if (wizardCurrentStep === 1) {
+        const name = document.getElementById('obName').value.trim();
+        if (!name) {
+          alert("Veuillez renseigner votre prénom ou pseudonyme.");
+          return;
+        }
+        wizardCurrentStep = 2;
+        updateWizardUI();
+      } else if (wizardCurrentStep === 2) {
+        wizardCurrentStep = 3;
+        updateWizardUI();
+      } else if (wizardCurrentStep === 3) {
+        await finalizeWizard();
+      }
+    };
+
+    async function finalizeWizard() {
+      const selectedGoals = Array.from(document.querySelectorAll('#obGoalsContainer .btn-primary')).map(e => e.innerText);
+      const newProfile = {
+        id: 'p-' + Date.now(),
+        name: document.getElementById('obName').value.trim(),
+        age: parseInt(document.getElementById('obAge').value, 10) || null,
+        weight: parseFloat(document.getElementById('obWeight').value) || null,
+        notes: document.getElementById('obNotes').value.trim(),
+        goals: selectedGoals
+      };
+
+      await dbPut('userProfiles', newProfile);
+      for (const t of wizardTreatmentsBuffer) await dbPut('treatments', t);
+      for (const f of wizardFactorsBuffer) await dbPut('factors', f);
+
+      activeProfileId = newProfile.id;
+      const existingSettings = (await dbGet('settings', 'app_settings')) || { key: 'app_settings' };
+      existingSettings.activeProfileId = activeProfileId;
+      await dbPut('settings', existingSettings);
+      window.AppLogger?.info('Index.html::finalizeWizard', 'Profil initialisé', { profileId: activeProfileId, goals: selectedGoals });
+
+      document.getElementById('onboardingModal').classList.add('hidden');
+      applyActiveProfileHeader(newProfile);
+      syncNativeDatePicker();
+      renderDateBands();
+      await refreshDashboard();
+    }
+
+    // Multi-Profils
+    document.getElementById('btnOpenProfiles').onclick = async () => {
+      const profiles = await dbGetAll('userProfiles');
+      const list = document.getElementById('profilesListContainer');
+      list.innerHTML = '';
+
+      profiles.forEach(p => {
+        const isCurrent = (p.id === activeProfileId);
+        const card = document.createElement('div');
+        card.className = `p-2.5 rounded-xl flex items-center justify-between cursor-pointer transition ${
+          isCurrent ? 'btn-secondary theme-border-strong' : 'theme-inner theme-border'
+        }`;
+        card.innerHTML = `
+          <div>
+            <div class="text-xs font-bold theme-text-heading">${p.name} ${isCurrent ? '<span class="badge-status-optimal text-[10px] ml-1">(Actif)</span>' : ''}</div>
+            <div class="text-[10px] theme-text-muted">${p.age ? p.age + ' ans' : ''} ${p.weight ? '• ' + p.weight + ' kg' : ''}</div>
+          </div>
+          <button onclick="switchActiveProfile('${p.id}')" class="px-3 py-1 ${isCurrent ? 'btn-secondary' : 'btn-primary'} text-xs">
+            ${isCurrent ? 'Sélectionné' : 'Basculer'}
+          </button>
+        `;
+        list.appendChild(card);
+      });
+
+      document.getElementById('profilesModal').classList.remove('hidden');
+    };
+
+    function closeProfilesModal() {
+      document.getElementById('profilesModal').classList.add('hidden');
+    }
+
+    async function switchActiveProfile(profileId) {
+      activeProfileId = profileId;
+      const existingSettings = (await dbGet('settings', 'app_settings')) || { key: 'app_settings' };
+      existingSettings.activeProfileId = activeProfileId;
+      await dbPut('settings', existingSettings);
+      const profile = await dbGet('userProfiles', profileId);
+      applyActiveProfileHeader(profile);
+      closeProfilesModal();
+      await refreshDashboard();
+    }
+
+    function startNewProfileWizard() {
+      closeProfilesModal();
+      openOnboardingWizard();
+    }
+
+    document.getElementById('btnToday').onclick = () => {
+      currentDate = new Date().toISOString().split('T')[0];
+      syncNativeDatePicker();
+      renderDateBands();
+      refreshDashboard();
+    };
+
+    async function exportDatabaseToJson() {
+      try {
+        const dump = {
+          exportedAt: new Date().toISOString(),
+          userProfiles: await dbGetAll('userProfiles'),
+          treatments: await dbGetAll('treatments'),
+          factors: await dbGetAll('factors'),
+          dailyLogs: await dbGetAll('dailyLogs')
+        };
+        const blob = new Blob([JSON.stringify(dump, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `suivi_bienetre_backup_${currentDate}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        window.AppLogger?.info('Index.html::exportDatabaseToJson', 'Export JSON généré');
+      } catch (err) {
+        window.AppLogger?.error('Index.html::exportDatabaseToJson', 'Échec export JSON', err);
+      }
+    }
+
+    document.getElementById('btnExportData').onclick = exportDatabaseToJson;
+        window.AppLogger?.info('Index.html::exportDatabaseToJson', 'Export JSON généré');
+      } catch (err) {
+        window.AppLogger?.error('Index.html::exportDatabaseToJson', 'Échec export JSON', err);
+      }
+    }
+
+    document.getElementById('btnExportData').onclick = exportDatabaseToJson;
+
+    // --- PARAMÈTRES & NOTIFICATIONS ---
+    document.getElementById('btnNavSettings').onclick = openSettingsModal;
+
+    async function openSettingsModal() {
+      const settings = (await dbGet('settings', 'app_settings')) || {};
+      const timeSlots = settings.timeSlots || { matin: '08:00', midi: '12:30', soir: '19:30', coucher: '22:30' };
+      if (document.getElementById('timeSlot_matin')) document.getElementById('timeSlot_matin').value = timeSlots.matin || '08:00';
+      if (document.getElementById('timeSlot_midi')) document.getElementById('timeSlot_midi').value = timeSlots.midi || '12:30';
+      if (document.getElementById('timeSlot_soir')) document.getElementById('timeSlot_soir').value = timeSlots.soir || '19:30';
+      if (document.getElementById('timeSlot_coucher')) document.getElementById('timeSlot_coucher').value = timeSlots.coucher || '22:30';
+
+      // Mise en surbrillance de la palette active dans la modale
+      const activePalette = getCurrentPalette();
+      document.querySelectorAll('#paletteSelectionGroup button').forEach(btn => {
+        if (btn.getAttribute('data-palette') === activePalette) {
+          btn.classList.add('theme-border-strong', 'btn-primary');
+          btn.classList.remove('btn-secondary');
+        } else {
+          btn.classList.remove('theme-border-strong', 'btn-primary');
+          btn.classList.add('btn-secondary');
+        }
+      });
+
+      document.getElementById('chkHighContrast').checked = !!settings.highContrast;
+      document.getElementById('settingsModal').classList.remove('hidden');
+    }
+
+    function closeSettingsModal() {
+      document.getElementById('settingsModal').classList.add('hidden');
+    }
+
+    async function requestNotificationAccess() {
+      if (!('Notification' in window)) {
+        alert("Les notifications ne sont pas prises en charge par ce navigateur.");
+        return;
+      }
+      const perm = await Notification.requestPermission();
+      if (perm === 'granted') {
+        alert("Notifications autorisées !");
+        document.getElementById('btnRequestNotify').innerText = '✓ Alertes actives';
+        document.getElementById('btnRequestNotify').className = 'px-2.5 py-1 badge-box-optimal text-[11px] font-semibold';
+      } else {
+        alert("Autorisation refusée ou bloquée par les paramètres système.");
+      }
+    }
+
+    function testNotificationAlert() {
+      if ('Notification' in window && Notification.permission === 'granted') {
+        new Notification("Rappel Suivi Compléments", {
+          body: "C'est l'heure de votre créneau de prise ! Vérifiez votre journal."
+        });
+      } else {
+        alert("Rappel test : Veuillez d'abord cliquer sur « Activer les alertes ».");
+      }
+    }
+
+    async function saveTimeSlotPreference(slot, val) {
+      const settings = (await dbGet('settings', 'app_settings')) || { key: 'app_settings' };
+      if (!settings.timeSlots) settings.timeSlots = {};
+      settings.timeSlots[slot] = val;
+      await dbPut('settings', settings);
+    }
+
+    async function handleImportJsonFile(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = async (e) => {
+        try {
+          const parsed = JSON.parse(e.target?.result);
+          if (!parsed.userProfiles || !parsed.treatments || !parsed.factors || !parsed.dailyLogs) {
+            throw new Error("Format JSON non conforme.");
+          }
+
+          if (confirm(`Restaurer la sauvegarde ? Les données actuelles seront remplacées.`)) {
+            for (const p of parsed.userProfiles) await dbPut('userProfiles', p);
+            for (const t of parsed.treatments) await dbPut('treatments', t);
+            for (const f of parsed.factors) await dbPut('factors', f);
+            for (const l of parsed.dailyLogs) await dbPut('dailyLogs', l);
+
+            alert("Restauration effectuée avec succès !");
+            closeSettingsModal();
+            location.reload();
+          }
+        } catch (err) {
+          alert("Erreur : " + err.message);
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    async function generateRealisticDemoData() {
+      if (!confirm("Générer 30 jours de données simulées ?")) return;
+
+      const treatments = await dbGetAll('treatments');
+      const factors = await dbGetAll('factors');
+      const today = new Date();
+
+      for (let i = 29; i >= 0; i--) {
+        const d = new Date(today);
+        d.setDate(today.getDate() - i);
+        const iso = d.toISOString().split('T')[0];
+
+        const log = {
+          date: iso,
+          adherence: {},
+          evaluations: {},
+          occasional: {},
+          notes: i % 7 === 0 ? "Bilan de fin de semaine : bonne forme globale." : ""
+        };
+
+        treatments.forEach(t => {
+          t.slots.forEach(slot => {
+            const key = `${t.id}_${slot}`;
+            const isTaken = Math.random() < 0.85;
+            log.adherence[key] = {
+              status: isTaken ? 'taken' : 'missed',
+              timestamp: isTaken ? (slot === 'matin' ? '08:10' : (slot === 'midi' ? '12:45' : (slot === 'soir' ? '19:40' : '22:15'))) : null
+            };
+          });
+        });
+
+        const progressFactor = (30 - i) / 30;
+        factors.forEach(f => {
+          if (f.category === 'occasional') {
+            log.occasional[f.id] = (i === 25 || i === 24);
+          } else {
+            const base = f.defaultValue ?? 5;
+            const simulated = Math.min(10, Math.max(2, Math.round(base + (progressFactor * 2.5) + (Math.random() * 2 - 1))));
+            log.evaluations[f.id] = simulated;
+          }
+        });
+
+        await dbPut('dailyLogs', log);
+      }
+
+      alert("Simulation sur 30 jours générée ! Ouvrez le « Bilan » pour voir les résultats.");
+      closeSettingsModal();
+      await refreshDashboard();
+    }
+
+    async function toggleHighContrast(enabled) {
+      if (enabled) {
+        document.body.classList.add('contrast-125');
+      } else {
+        document.body.classList.remove('contrast-125');
+      }
+      const settings = (await dbGet('settings', 'app_settings')) || { key: 'app_settings' };
+      settings.highContrast = enabled;
+      await dbPut('settings', settings);
+    }
+
+    async function purgeEntireDatabase() {
+      if (confirm("ATTENTION : Supprimer définitivement toute la base de données locale ?")) {
+        indexedDB.deleteDatabase(DB_NAME);
+        location.reload();
+      }
+    }
+
+    document.getElementById('btnNavAddTreatment').onclick = async () => {
+      const name = prompt("Nom du traitement :");
+      if (!name) return;
+      await dbPut('treatments', {
+        id: 't-' + Date.now(),
+        name: name.trim(),
+        dosage: '1 dose',
+        form: 'Gélule',
+        slots: ['matin']
+      });
+      refreshDashboard();
+    };
+
+    // --- BILAN DE CURE & GRAPHES ---
+    document.getElementById('btnNavReport').onclick = openReportModal;
+
+    async function openReportModal() {
+      const logs = await dbGetAll('dailyLogs');
+      const treatments = await dbGetAll('treatments');
+      const factors = await dbGetAll('factors');
+
+      let totalSlots = 0;
+      let takenSlots = 0;
+      let missedSlots = 0;
+
+      logs.forEach(log => {
+        if (log.adherence) {
+          Object.values(log.adherence).forEach(rec => {
+            const st = typeof rec === 'string' ? rec : rec.status;
+            if (st === 'taken') { totalSlots++; takenSlots++; }
+            else if (st === 'missed') { totalSlots++; missedSlots++; }
+          });
+        }
+      });
+
+      const pct = totalSlots > 0 ? Math.round((takenSlots / totalSlots) * 100) : 100;
+      document.getElementById('repAdherenceRate').innerText = `${pct}%`;
+      document.getElementById('repDaysCount').innerText = logs.length;
+      document.getElementById('repDosesTaken').innerText = takenSlots;
+      document.getElementById('repDosesMissed').innerText = missedSlots;
+
+      const factorsContainer = document.getElementById('repFactorsProgress');
+      factorsContainer.innerHTML = '';
+
+      const numericFactors = factors.filter(f => f.category !== 'occasional');
+      numericFactors.forEach(factor => {
+        const sortedLogs = logs.filter(l => l.evaluations && l.evaluations[factor.id] !== undefined)
+                               .sort((a, b) => a.date.localeCompare(b.date));
+        
+        if (sortedLogs.length >= 2) {
+          const firstVal = sortedLogs[0].evaluations[factor.id];
+          const lastVal = sortedLogs[sortedLogs.length - 1].evaluations[factor.id];
+          const diff = lastVal - firstVal;
+          const diffStr = diff > 0 ? `+${diff}` : `${diff}`;
+          const badgeClass = diff > 0 ? 'badge-status-optimal' : (diff < 0 ? 'badge-status-danger' : 'theme-text-muted');
+
+          const div = document.createElement('div');
+          div.className = 'flex justify-between items-center p-2 rounded-lg theme-inner-alt theme-border print-box';
+          div.innerHTML = `
+            <span class="theme-text-heading print-text">${factor.label}</span>
+            <div class="flex items-center space-x-2">
+              <span class="theme-text-subtle text-[10px] print-text">${firstVal}/10 ➔ ${lastVal}/10</span>
+              <span class="font-bold ${badgeClass}">(${diffStr})</span>
+            </div>
+          `;
+          factorsContainer.appendChild(div);
+        }
+      });
+
+      if (factorsContainer.children.length === 0) {
+        factorsContainer.innerHTML = `<p class="theme-text-subtle text-[10px]">Données insuffisantes (minimum 2 jours requis).</p>`;
+      }
+
+      renderPharmacokineticChart(logs);
+      renderCorrelations(logs, treatments, numericFactors);
+
+      const occContainer = document.getElementById('repOccasionalSummary');
+      occContainer.innerHTML = '';
+      const occasionalFactors = factors.filter(f => f.category === 'occasional');
+      let occEventsFound = false;
+
+      occasionalFactors.forEach(occ => {
+        const occurrences = logs.filter(l => l.occasional && l.occasional[occ.id]).length;
+        if (occurrences > 0) {
+          occEventsFound = true;
+          const div = document.createElement('div');
+          div.className = 'flex justify-between items-center text-[11px] p-1.5 badge-box-danger';
+          div.innerHTML = `<span>⚠️ ${occ.label}</span><span class="font-bold">${occurrences} jour(s)</span>`;
+          occContainer.appendChild(div);
+        }
+      });
+
+      if (!occEventsFound) {
+        occContainer.innerHTML = `<span class="badge-status-optimal text-[11px]">✓ Aucun effet indésirable récurrent consigné.</span>`;
+      }
+
+      document.getElementById('reportModal').classList.remove('hidden');
+    }
+
+    function closeReportModal() {
+      document.getElementById('reportModal').classList.add('hidden');
+    }
+
+    function renderPharmacokineticChart(logs) {
+      const svg = document.getElementById('pharmacokineticSvg');
+      svg.innerHTML = '';
+
+      const daysCount = 14;
+      const concentrations = [];
+      let currentConc = 0;
+      const k_elimination = 0.5;
+
+      const base = new Date(currentDate);
+      for (let i = daysCount - 1; i >= 0; i--) {
+        const d = new Date(base);
+        d.setDate(base.getDate() - i);
+        const iso = d.toISOString().split('T')[0];
+        const log = logs.find(l => l.date === iso);
+
+        let doseTaken = 0;
+        if (log && log.adherence) {
+          Object.values(log.adherence).forEach(rec => {
+            const st = typeof rec === 'string' ? rec : rec.status;
+            if (st === 'taken') doseTaken += 40;
+          });
+        }
+
+        currentConc = (currentConc * Math.exp(-k_elimination)) + doseTaken;
+        concentrations.push(currentConc);
+      }
+
+      const maxConc = Math.max(...concentrations, 80);
+      const width = svg.clientWidth || 360;
+      const height = 90;
+
+      const points = concentrations.map((c, idx) => {
+        const x = (idx / (daysCount - 1)) * (width - 20) + 10;
+        const y = height - (c / maxConc) * (height - 20) - 10;
+        return `${x},${y}`;
+      }).join(' ');
+
+      const strokeColor = getComputedStyle(document.body).getPropertyValue('--chart-stroke').trim() || '#e07a68';
+
+      const polyline = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+      polyline.setAttribute('fill', 'none');
+      polyline.setAttribute('stroke', strokeColor);
+      polyline.setAttribute('stroke-width', '2.5');
+      polyline.setAttribute('stroke-linecap', 'round');
+      polyline.setAttribute('stroke-linejoin', 'round');
+      polyline.setAttribute('points', points);
+      svg.appendChild(polyline);
+    }
+
+    function calculatePearson(xArr, yArr) {
+      const n = xArr.length;
+      if (n < 3) return null;
+
+      const avgX = xArr.reduce((a, b) => a + b, 0) / n;
+      const avgY = yArr.reduce((a, b) => a + b, 0) / n;
+
+      let num = 0;
+      let denX = 0;
+      let denY = 0;
+
+      for (let i = 0; i < n; i++) {
+        const dx = xArr[i] - avgX;
+        const dy = yArr[i] - avgY;
+        num += dx * dy;
+        denX += dx * dx;
+        denY += dy * dy;
+      }
+
+      if (denX === 0 || denY === 0) return 0;
+      return num / Math.sqrt(denX * denY);
+    }
+
+    function renderCorrelations(logs, treatments, factors) {
+      const container = document.getElementById('repCorrelationsList');
+      container.innerHTML = '';
+      let correlationsFound = 0;
+
+      treatments.forEach(t => {
+        factors.forEach(f => {
+          const pairsX = [];
+          const pairsY = [];
+
+          logs.forEach(l => {
+            if (l.adherence && l.evaluations && l.evaluations[f.id] !== undefined) {
+              let takenScore = 0;
+              t.slots.forEach(slot => {
+                const rec = l.adherence[`${t.id}_${slot}`];
+                const st = typeof rec === 'string' ? rec : rec?.status;
+                if (st === 'taken') takenScore += 1;
+              });
+              pairsX.push(takenScore);
+              pairsY.push(l.evaluations[f.id]);
+            }
+          });
+
+          const r = calculatePearson(pairsX, pairsY);
+          if (r !== null && Math.abs(r) >= 0.35) {
+            correlationsFound++;
+            const isPos = r > 0;
+            const badgeColor = isPos ? 'badge-status-optimal' : 'badge-status-warning';
+            const label = isPos ? 'Impact favorable' : 'Impact négatif ou inverse';
+
+            const div = document.createElement('div');
+            div.className = 'flex justify-between items-center p-2 rounded-lg theme-inner-alt theme-border text-[11px] print-box';
+            div.innerHTML = `
+              <div>
+                <span class="theme-text-heading font-medium print-text">${t.name}</span>
+                <span class="theme-text-subtle"> ➔ ${f.label}</span>
+              </div>
+              <div class="text-right">
+                <span class="font-bold ${badgeColor}">r = ${r.toFixed(2)}</span>
+                <span class="text-[9px] theme-text-subtle block">${label}</span>
+              </div>
+            `;
+            container.appendChild(div);
+          }
+        });
+      });
+
+      if (correlationsFound === 0) {
+        container.innerHTML = `<p class="theme-text-subtle text-[10px]">Pas de corrélation statistique significative pour le moment.</p>`;
+      }
+    }
+
+    async function copyReportText() {
+      const rate = document.getElementById('repAdherenceRate').innerText;
+      const days = document.getElementById('repDaysCount').innerText;
+      const profile = await dbGet('userProfiles', activeProfileId);
+
+      const text = `BILAN DE CURE - SUIVI BIEN-ÊTRE
+Patient / Profil : ${profile?.name || 'Utilisateur'}
+Observance globale : ${rate} sur ${days} jours enregistrés.
+Rapport généré le : ${new Date().toLocaleDateString('fr-FR')} via application souveraine locale.`;
+
+      navigator.clipboard.writeText(text).then(() => {
+        alert("Synthèse médicale copiée dans votre presse-papiers !");
+      });
+    }
+
+    // --- MODALES CONTEXTUELLES ---
+    async function openQuickEvalModal() {
+      const factors = await dbGetAll('factors');
+      const log = await getOrCreateDailyLog(currentDate);
+      const container = document.getElementById('quickEvalList');
+      container.innerHTML = '';
+
+      factors.filter(f => f.category !== 'occasional').forEach(f => {
+        const val = log.evaluations[f.id] !== undefined ? log.evaluations[f.id] : (f.defaultValue ?? 5);
+        const item = document.createElement('div');
+        item.className = 'theme-inner p-3 theme-border space-y-1.5';
+        item.innerHTML = `
+          <div class="flex justify-between text-xs">
+            <span class="theme-text-heading font-medium">${f.label}</span>
+            <span class="font-bold theme-text-muted" id="qe_val_${f.id}">${val}/10</span>
+          </div>
+          <input type="range" min="0" max="10" value="${val}" 
+                 oninput="document.getElementById('qe_val_${f.id}').innerText = this.value + '/10'; updateSlider('${f.id}', this.value)" 
+                 class="w-full h-2 theme-surface rounded-lg appearance-none cursor-pointer theme-checkbox">
+        `;
+        container.appendChild(item);
+      });
+
+      document.getElementById('quickEvalModal').classList.remove('hidden');
+    }
+
+    function closeQuickEvalModal() {
+      document.getElementById('quickEvalModal').classList.add('hidden');
+      refreshDashboard();
+    }
+
+    let currentSelectedTreatmentId = null;
+
+    async function openTreatmentDetailModal(treatmentId) {
+      currentSelectedTreatmentId = treatmentId;
+      const treatment = await dbGet('treatments', treatmentId);
+      if (!treatment) return;
+
+      document.getElementById('tdModalTitle').innerText = treatment.name;
+      const logs = await dbGetAll('dailyLogs');
+
+      let scheduledCount = 0;
+      let takenCount = 0;
+      const recentLogs = logs.slice(-30);
+      recentLogs.forEach(l => {
+        if (l.adherence) {
+          treatment.slots.forEach(slot => {
+            const key = `${treatment.id}_${slot}`;
+            const record = l.adherence[key];
+            if (record) {
+              scheduledCount++;
+              if (record.status === 'taken') takenCount++;
+            }
+          });
+        }
+      });
+      const pct30 = scheduledCount > 0 ? Math.round((takenCount / scheduledCount) * 100) : 100;
+
+      const content = document.getElementById('tdModalContent');
+      const posologyRow = treatment.posology
+        ? `<div class="theme-text-muted">Posologie : <span class="theme-text-heading font-semibold">${treatment.posology}</span></div>`
+        : '';
+      const onsetRow = treatment.onsetRange
+        ? `<div class="theme-text-muted">Latence thérapeutique : <span class="theme-text-heading font-semibold">${treatment.onsetRange}</span></div>`
+        : '';
+      const optimalRow = treatment.optimalRange
+        ? `<div class="theme-text-muted">Plateau thérapeutique : <span class="theme-text-heading font-semibold">${treatment.optimalRange}</span></div>`
+        : '';
+
+      content.innerHTML = `
+        <div class="theme-inner p-3 theme-border space-y-1">
+          <div class="theme-text-muted">Dosage unitaire & Forme : <span class="theme-text-heading font-semibold">${treatment.dosage} (${treatment.form})</span></div>
+          ${posologyRow}
+          <div class="theme-text-muted">Créneaux / Horaires : <span class="theme-text-heading font-semibold">${treatment.slots.join(', ')}</span></div>
+          ${onsetRow}
+          ${optimalRow}
+        </div>
+        <div class="theme-inner p-3 theme-border space-y-1">
+          <div class="flex justify-between">
+            <span class="theme-text-muted">Observance récente :</span>
+            <span class="badge-status-optimal font-bold">${pct30}%</span>
+          </div>
+          <div class="text-[10px] theme-text-subtle">Calculé sur ${scheduledCount} prises programmées enregistrées</div>
+        </div>
+      `;
+
+      document.getElementById('btnDeleteTreatment').onclick = async () => {
+        if (confirm(`Supprimer définitivement ${treatment.name} de votre cure ?`)) {
+          const tx = dbInstance.transaction('treatments', 'readwrite');
+          tx.objectStore('treatments').delete(treatmentId);
+          tx.oncomplete = () => {
+            closeTreatmentDetailModal();
+            refreshDashboard();
+          };
+        }
+      };
+
+      document.getElementById('treatmentDetailModal').classList.remove('hidden');
+    }
+
+    function closeTreatmentDetailModal() {
+      document.getElementById('treatmentDetailModal').classList.add('hidden');
+    }
+
+    async function openFactorDetailModal(factorId) {
+      const factor = await dbGet('factors', factorId);
+      if (!factor) return;
+
+      document.getElementById('fdModalTitle').innerText = factor.label;
+      const logs = await dbGetAll('dailyLogs');
+
+      const last7Days = [];
+      const now = new Date(currentDate);
+      for (let i = 6; i >= 0; i--) {
+        const d = new Date(now);
+        d.setDate(now.getDate() - i);
+        const iso = d.toISOString().split('T')[0];
+        const log = logs.find(l => l.date === iso);
+        const val = log && log.evaluations && log.evaluations[factorId] !== undefined 
+          ? log.evaluations[factorId] 
+          : null;
+        last7Days.push({ date: iso, dayName: d.toLocaleDateString('fr-FR', { weekday: 'narrow' }), val });
+      }
+
+      const content = document.getElementById('fdModalContent');
+      let barsHtml = last7Days.map(item => {
+        const heightPct = item.val !== null ? Math.max(10, item.val * 10) : 5;
+        let barClass = 'theme-inner-alt';
+        if (item.val !== null) {
+          if (item.val >= 7) barClass = 'badge-box-optimal';
+          else if (item.val >= 5) barClass = 'badge-box-warning';
+          else barClass = 'badge-box-danger';
+        }
+        return `
+          <div class="flex-1 flex flex-col items-center">
+            <span class="text-[9px] theme-text-muted mb-1">${item.val !== null ? item.val : '-'}</span>
+            <div class="w-full theme-inner h-20 flex items-end p-0.5 theme-border">
+              <div class="w-full ${barClass} transition-all duration-300" style="height: ${heightPct}%;"></div>
+            </div>
+            <span class="text-[10px] theme-text-subtle mt-1 uppercase">${item.dayName}</span>
+          </div>
+        `;
+      }).join('');
+
+      content.innerHTML = `
+        <div class="text-xs theme-text-muted mb-2">Historique des 7 derniers jours :</div>
+        <div class="theme-inner p-3 theme-border flex items-end space-x-1.5 justify-between">
+          ${barsHtml}
+        </div>
+        <div class="text-[11px] theme-text-subtle text-center">Catégorie : <span class="capitalize theme-text-heading">${factor.category}</span></div>
+      `;
+
+      document.getElementById('factorDetailModal').classList.remove('hidden');
+    }
+
+    function closeFactorDetailModal() {
+      document.getElementById('factorDetailModal').classList.add('hidden');
+    }
+
+    // --- MODALE DIAGNOSTICS & LOGS ---
+    document.getElementById('btnNavDiagnostics').onclick = openDiagnosticsModal;
+
+    function openDiagnosticsModal() {
+      refreshDiagnosticsView();
+      document.getElementById('diagnosticsModal').classList.remove('hidden');
+    }
+
+    function closeDiagnosticsModal() {
+      document.getElementById('diagnosticsModal').classList.add('hidden');
+    }
+
+    async function refreshDiagnosticsView() {
+      const netEl = document.getElementById('diagNetStatus');
+      const swEl = document.getElementById('diagSwStatus');
+      const dbEl = document.getElementById('diagDbStatus');
+      const logEl = document.getElementById('diagLogOutput');
+
+      const isOnline = navigator.onLine;
+      netEl.innerText = isOnline ? 'En ligne' : 'Hors-ligne';
+      netEl.className = `font-bold text-xs ${isOnline ? 'badge-status-optimal' : 'badge-status-warning'}`;
+
+      let swActive = false;
+      if ('serviceWorker' in navigator) {
+        const reg = await navigator.serviceWorker.getRegistration();
+        swActive = !!(reg && (reg.active || reg.installing || reg.waiting));
+      }
+      swEl.innerText = swActive ? 'Actif' : 'Inactif';
+      swEl.className = `font-bold text-xs ${swActive ? 'badge-status-optimal' : 'badge-status-warning'}`;
+
+      dbEl.innerText = dbInstance ? 'Connectée' : 'Erreur';
+      dbEl.className = `font-bold text-xs ${dbInstance ? 'badge-status-optimal' : 'badge-status-danger'}`;
+
+      logEl.textContent = window.AppLogger ? window.AppLogger.read() : 'Logger indisponible.';
+    }
+
+    function copyDiagnosticsLogs() {
+      const content = window.AppLogger ? window.AppLogger.read() : '';
+      navigator.clipboard.writeText(content).then(() => {
+        alert("Journal app.log copié dans le presse-papiers !");
+      });
+    }
+
+    window.addEventListener('DOMContentLoaded', initApp);
+  </script>
+</body>
+</html>

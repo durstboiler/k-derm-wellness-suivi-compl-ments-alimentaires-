@@ -1,0 +1,157 @@
+/**
+ * app.js — Point d'entrée, état global, Service Worker & orchestration
+ */
+let activeProfileId = null;
+let currentDate = new Date().toISOString().split('T')[0];
+
+async function registerServiceWorker() {
+  if (!('serviceWorker' in navigator)) {
+    window.AppLogger?.warn('app.js::registerServiceWorker', 'Service Worker non supporté par ce navigateur');
+    return;
+  }
+  try {
+    const reg = await navigator.serviceWorker.register('./sw.js');
+    window.AppLogger?.info('app.js::registerServiceWorker', 'Service Worker actif pour le mode hors-ligne', { scope: reg.scope });
+  } catch (err) {
+    window.AppLogger?.error('app.js::registerServiceWorker', 'Échec enregistrement Service Worker (HTTPS ou localhost requis)', err);
+  }
+}
+
+async function refreshDashboard() {
+  try {
+    const log = await getOrCreateDailyLog(currentDate);
+    const treatments = await getProfileTreatments();
+    const factors = await getProfileFactors();
+
+    await renderTreatmentBands(log, treatments);
+    await renderEvaluationFactors(log, factors);
+    attachStrictDragListeners(factors);
+  } catch (err) {
+    window.AppLogger?.error('app.js::refreshDashboard', 'Erreur rafraîchissement tableau de bord', err);
+  }
+}
+
+function bindGlobalEvents() {
+  document.getElementById('nativeDatePicker').addEventListener('change', (e) => {
+    if (e.target.value) {
+      currentDate = e.target.value;
+      syncNativeDatePicker();
+      renderDateBands();
+      refreshDashboard();
+    }
+  });
+
+  document.getElementById('btnToday').onclick = () => {
+    currentDate = new Date().toISOString().split('T')[0];
+    syncNativeDatePicker();
+    renderDateBands();
+    refreshDashboard();
+  };
+
+  document.getElementById('btnWizardPrev').onclick = async () => {
+    if (wizardCurrentStep > 1) {
+      wizardCurrentStep--;
+      await updateWizardUI();
+    }
+  };
+
+  document.getElementById('btnWizardNext').onclick = async () => {
+    if (wizardCurrentStep === 1) {
+      const name = document.getElementById('obName').value.trim();
+      if (!name) {
+        alert('Veuillez renseigner votre prénom ou pseudonyme.');
+        return;
+      }
+      wizardCurrentStep = 2;
+      await updateWizardUI();
+    } else if (wizardCurrentStep === 2) {
+      wizardCurrentStep = 3;
+      await updateWizardUI();
+    } else if (wizardCurrentStep === 3) {
+      await finalizeWizard();
+    }
+  };
+
+  document.getElementById('btnOpenProfiles').onclick = openProfilesModal;
+  document.getElementById('btnExportData').onclick = exportDatabaseToJson;
+  document.getElementById('btnNavSettings').onclick = openSettingsModal;
+  document.getElementById('btnNavReport').onclick = openReportModal;
+  document.getElementById('btnNavDiagnostics').onclick = openDiagnosticsModal;
+
+  document.getElementById('btnNavToday').onclick = () => {
+    currentDate = new Date().toISOString().split('T')[0];
+    syncNativeDatePicker();
+    renderDateBands();
+    refreshDashboard();
+  };
+
+  document.getElementById('btnNavAddTreatment').onclick = openTreatmentsManagerModal;
+}
+
+async function initApp() {
+  try {
+    window.AppLogger?.info('app.js::initApp', 'Démarrage application Suivi Compléments & Bien-être');
+    bindGlobalEvents();
+    await registerServiceWorker();
+    await openDatabase();
+  } catch (err) {
+    window.AppLogger?.error('app.js::initApp', 'Erreur critique au démarrage', err);
+    return;
+  }
+
+  const profiles = await dbGetAll('userProfiles');
+  const settings = await dbGet('settings', 'app_settings');
+
+  const savedPalette = settings?.palette || 'peche';
+  await applyPalette(savedPalette, false);
+
+  if (settings?.theme === 'light') {
+    document.body.classList.add('light-theme');
+    updateThemeUI(true);
+  } else {
+    updateThemeUI(false);
+  }
+
+  if (settings?.fontSizePx) {
+    applyExactFontSize(settings.fontSizePx, false);
+  }
+
+  document.body.classList.remove('contrast-125');
+  if (settings?.highContrast) {
+    document.body.classList.add('high-contrast');
+  }
+
+  if (!profiles || profiles.length === 0) {
+    showReassuringSplash('', () => openOnboardingWizard());
+  } else {
+    activeProfileId = settings?.activeProfileId || profiles[0].id;
+    await migrateLegacyUnscopedRecords(activeProfileId);
+    const currentProf = profiles.find(p => p.id === activeProfileId) || profiles[0];
+    applyActiveProfileHeader(currentProf);
+    showReassuringSplash(currentProf.name);
+    syncNativeDatePicker();
+    renderDateBands();
+    await refreshDashboard();
+  }
+
+  setupNotesListener();
+  startScheduledReminderChecker();
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('message', (event) => {
+      if (event.data?.type === 'OPEN_SCHEDULED_REMINDER') {
+        openScheduledReminderModal(event.data.slotId || 'all', event.data.slotLabel || 'Rappel de prise');
+      }
+    });
+  }
+
+  const urlParams = new URLSearchParams(window.location.search);
+  const reminderSlotParam = urlParams.get('reminderSlot');
+  if (reminderSlotParam && activeProfileId) {
+    const reminderLabelParam = urlParams.get('reminderLabel') || 'Rappel de prise';
+    window.history.replaceState({}, document.title, window.location.pathname);
+    await openScheduledReminderModal(reminderSlotParam, reminderLabelParam);
+  }
+}
+
+window.addEventListener('DOMContentLoaded', initApp);

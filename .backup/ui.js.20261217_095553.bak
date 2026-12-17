@@ -1,0 +1,1337 @@
+/**
+ * ui.js — Thèmes, rendu du tableau de bord, sliders tactiles, modales & diagnostics
+ */
+const THEME_NAMES = {
+  peche: { light: 'Aube Poudrée & Pêche Lactée', dark: 'Crépuscule Pêche & Cacao Poudré' },
+  lin: { light: 'Lin Naturel & Miel Doré', dark: 'Nuit Ambrée & Chêne Fumé' },
+  terracotta: { light: 'Terracotta Pastel & Grès', dark: 'Soirée Toscane & Terre Cuite' },
+  kozo: { light: 'Papier Kozo & Nectar d’Abricot', dark: 'Lanterne Japonaise & Nectar' }
+};
+
+const TIME_SLOTS = [
+  { id: 'matin', label: 'Matin (Réveil / Déjeuner)', icon: '🌅' },
+  { id: 'midi', label: 'Midi (Déjeuner)', icon: '☀️' },
+  { id: 'soir', label: 'Soir (Dîner)', icon: '🌆' },
+  { id: 'coucher', label: 'Coucher (Nuit)', icon: '🌙' }
+];
+
+let noteDebounceTimer = null;
+let currentSelectedTreatmentId = null;
+
+// --- THÈMES & CONFORT VISUEL ---
+function getCurrentPalette() {
+  if (document.body.classList.contains('theme-lin')) return 'lin';
+  if (document.body.classList.contains('theme-terracotta')) return 'terracotta';
+  if (document.body.classList.contains('theme-kozo')) return 'kozo';
+  return 'peche';
+}
+
+function updateThemeUI(isLight) {
+  const palette = getCurrentPalette();
+  const label = document.getElementById('currentThemeLabel');
+  const btnText = document.getElementById('themeToggleText');
+  const btnIcon = document.getElementById('themeToggleIcon');
+
+  const currentFullName = THEME_NAMES[palette][isLight ? 'light' : 'dark'];
+  if (label) label.innerText = currentFullName;
+  if (btnText) btnText.innerText = isLight ? 'Passer en Sombre' : 'Passer en Clair';
+  if (btnIcon) btnIcon.innerText = isLight ? '🌙' : '☀️';
+
+  const surfaceColor = getComputedStyle(document.body).getPropertyValue('--bg-surface').trim();
+  if (surfaceColor) {
+    document.getElementById('metaThemeColor')?.setAttribute('content', surfaceColor);
+  }
+}
+
+async function applyPalette(paletteName, save = true) {
+  document.body.classList.remove('theme-peche', 'theme-lin', 'theme-terracotta', 'theme-kozo');
+  document.body.classList.add(`theme-${paletteName}`);
+
+  document.querySelectorAll('#paletteSelectionGroup button').forEach(btn => {
+    if (btn.getAttribute('data-palette') === paletteName) {
+      btn.classList.add('theme-border-strong', 'btn-primary');
+      btn.classList.remove('btn-secondary');
+    } else {
+      btn.classList.remove('theme-border-strong', 'btn-primary');
+      btn.classList.add('btn-secondary');
+    }
+  });
+
+  const isLight = document.body.classList.contains('light-theme');
+  updateThemeUI(isLight);
+
+  if (save) {
+    const settings = (await dbGet('settings', 'app_settings')) || { key: 'app_settings' };
+    settings.palette = paletteName;
+    await dbPut('settings', settings);
+    await refreshDashboard();
+  }
+}
+
+async function toggleTheme() {
+  const isLight = document.body.classList.toggle('light-theme');
+  updateThemeUI(isLight);
+
+  const settings = (await dbGet('settings', 'app_settings')) || { key: 'app_settings' };
+  settings.theme = isLight ? 'light' : 'dark';
+  await dbPut('settings', settings);
+  await refreshDashboard();
+}
+
+async function applyExactFontSize(pxSize, save = true) {
+  document.documentElement.style.fontSize = `${pxSize}px`;
+  const displayEl = document.getElementById('activeFontSizeDisplay');
+  if (displayEl) displayEl.innerText = `${pxSize} px`;
+
+  document.querySelectorAll('#fontSizeButtonsGroup button').forEach(btn => {
+    if (parseInt(btn.getAttribute('data-px'), 10) === pxSize) {
+      btn.className = 'py-1.5 btn-primary text-xs font-bold transition';
+    } else {
+      btn.className = 'py-1.5 btn-secondary text-xs font-semibold transition';
+    }
+  });
+
+  if (save) {
+    const settings = (await dbGet('settings', 'app_settings')) || { key: 'app_settings' };
+    settings.fontSizePx = pxSize;
+    await dbPut('settings', settings);
+  }
+}
+
+async function toggleHighContrast(enabled) {
+  document.body.classList.remove('contrast-125');
+  document.body.classList.toggle('high-contrast', enabled);
+  const settings = (await dbGet('settings', 'app_settings')) || { key: 'app_settings' };
+  settings.highContrast = enabled;
+  await dbPut('settings', settings);
+}
+
+// --- SPLASH & EN-TÊTE ---
+function showReassuringSplash(profileName, onComplete = null) {
+  const splash = document.getElementById('welcomeSplash');
+  const nameEl = document.getElementById('splashName');
+  if (nameEl) {
+    nameEl.innerText = profileName ? `Bonjour, ${profileName}` : 'Bienvenue';
+  }
+  if (!splash) {
+    if (typeof onComplete === 'function') onComplete();
+    return;
+  }
+  splash.style.display = 'flex';
+  splash.style.opacity = '1';
+  splash.style.pointerEvents = 'auto';
+  setTimeout(() => dismissSplashScreen(onComplete), 1800);
+}
+
+function dismissSplashScreen(onComplete = null) {
+  const splash = document.getElementById('welcomeSplash');
+  if (!splash) {
+    if (typeof onComplete === 'function') onComplete();
+    return;
+  }
+  splash.style.pointerEvents = 'none';
+  splash.style.opacity = '0';
+  setTimeout(() => {
+    splash.style.display = 'none';
+    if (typeof onComplete === 'function') onComplete();
+  }, 700);
+}
+
+function applyActiveProfileHeader(profile) {
+  if (!profile) return;
+  document.getElementById('headerProfileName').innerText = profile.name;
+  document.getElementById('headerAvatarCircle').innerText = profile.name.charAt(0) || 'U';
+}
+
+// --- BANDEAU TEMPOREL ---
+function syncNativeDatePicker() {
+  const picker = document.getElementById('nativeDatePicker');
+  picker.value = currentDate;
+
+  const parts = currentDate.split('-');
+  const d = new Date(parts[0], parts[1] - 1, parts[2]);
+  const formatted = d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
+  document.getElementById('dateLabelDisplay').innerText = formatted;
+}
+
+function renderDateBands() {
+  const container = document.getElementById('dateScrollContainer');
+  container.innerHTML = '';
+  const base = new Date(currentDate + 'T12:00:00');
+
+  for (let i = -7; i <= 7; i++) {
+    const d = new Date(base);
+    d.setDate(base.getDate() + i);
+    const iso = d.toISOString().split('T')[0];
+    const isSelected = (iso === currentDate);
+
+    const btn = document.createElement('button');
+    btn.className = `flex-shrink-0 flex flex-col items-center justify-center w-12 py-2 rounded-xl transition touch-target ${
+      isSelected ? 'btn-primary font-bold shadow-md scale-105' : 'btn-secondary'
+    }`;
+    btn.innerHTML = `
+      <span class="text-[10px] uppercase">${d.toLocaleDateString('fr-FR', { weekday: 'short' })}</span>
+      <span class="text-sm">${d.getDate()}</span>
+    `;
+    btn.onclick = () => {
+      currentDate = iso;
+      syncNativeDatePicker();
+      renderDateBands();
+      refreshDashboard();
+    };
+    container.appendChild(btn);
+
+    if (isSelected) {
+      setTimeout(() => {
+        btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+      }, 50);
+    }
+  }
+}
+
+// --- OBSERVANCE DES PRISES ---
+async function renderTreatmentBands(dailyLog, allTreatments) {
+  const container = document.getElementById('treatmentSlotsContainer');
+  container.innerHTML = '';
+
+  let totalSlotsCount = 0;
+  let takenSlotsCount = 0;
+
+  const standardIds = TIME_SLOTS.map(s => s.id);
+  const customTimeSet = new Set();
+  allTreatments.forEach(t => {
+    (t.slots || []).forEach(s => {
+      if (!standardIds.includes(s)) customTimeSet.add(s);
+    });
+  });
+
+  const dynamicSlots = [
+    ...TIME_SLOTS,
+    ...Array.from(customTimeSet).sort().map(timeVal => ({
+      id: timeVal,
+      label: `Horaire précis (${timeVal})`,
+      icon: '⏰'
+    }))
+  ];
+
+  dynamicSlots.forEach(slot => {
+    const slotTreatments = allTreatments.filter(t => t.slots && t.slots.includes(slot.id));
+    if (slotTreatments.length === 0) return;
+
+    const slotHoursList = Array.from(new Set(
+      slotTreatments
+        .map(t => t.slotHours?.[slot.id] || DEFAULT_SLOT_HOURS[slot.id] || (slot.id.includes(':') ? slot.id : ''))
+        .filter(Boolean)
+    )).sort();
+    const headerHourTag = slotHoursList.length > 0 ? ` • ⏰ ${slotHoursList.join(' / ')}` : '';
+
+    const slotBlock = document.createElement('div');
+    slotBlock.className = 'theme-inner p-3 theme-border';
+
+    let innerHTML = `
+      <div class="flex items-center justify-between text-[11px] font-semibold theme-text-muted mb-2 uppercase tracking-wide">
+        <span>${slot.icon} ${slot.label}${headerHourTag}</span>
+      </div>
+      <div class="space-y-2">
+    `;
+
+    slotTreatments.forEach(t => {
+      totalSlotsCount++;
+      const key = `${t.id}_${slot.id}`;
+      const adRecord = dailyLog.adherence[key] || { status: 'pending', timestamp: null };
+      const status = adRecord.status || 'pending';
+      const timeStr = adRecord.timestamp ? `à ${adRecord.timestamp}` : '';
+
+      if (status === 'taken') takenSlotsCount++;
+
+      let statusBadge = '<span class="text-xs theme-text-subtle">En attente</span>';
+      let itemBoxStyle = 'theme-surface theme-border';
+      if (status === 'taken') {
+        statusBadge = `<span class="text-xs badge-status-optimal font-bold">✓ Pris ${timeStr}</span>`;
+        itemBoxStyle = 'badge-box-optimal';
+      } else if (status === 'missed') {
+        statusBadge = '<span class="text-xs badge-status-danger font-bold">✕ Sauté</span>';
+        itemBoxStyle = 'badge-box-danger';
+      }
+
+      const matchingBlock = (t.intakeBlocks || []).find(b => b.slotKey === slot.id);
+      const blockForm = matchingBlock?.form || t.form;
+      const blockQty = matchingBlock?.posologyValue ?? t.posologyValue;
+      const blockUnit = matchingBlock?.posologyUnit || t.posologyUnit || 'quantité';
+      const posologyLabel = blockQty ? `${blockQty} (${blockUnit})` : (t.dosage || '');
+      const slotHourBadge = matchingBlock?.time || t.slotHours?.[slot.id] || DEFAULT_SLOT_HOURS[slot.id] || '';
+      const metaLine = [blockForm, posologyLabel, slotHourBadge ? `⏰ ${slotHourBadge}` : ''].filter(Boolean).join(' • ');
+          const lowStockBadge = (t.stockAlertEnabled && typeof t.stockRemaining === 'number' && t.stockRemaining <= (t.stockThreshold ?? 0))
+            ? `<span class="text-[10px] badge-status-warning block mt-1">⚠️ Stock bas : ${t.stockRemaining} ${t.posologyUnit || 'quantité'}</span>`
+            : '';
+
+          innerHTML += `
+            <div class="flex items-center justify-between p-2.5 rounded-lg ${itemBoxStyle} transition">
+              <div onclick="openTreatmentDetailModal('${t.id}')" class="cursor-pointer pr-2 flex-1">
+                <span class="text-xs font-medium theme-text-heading block hover:opacity-80">${t.name}<span class="info-pill-badge">i</span></span>
+                <span class="text-[10px] theme-text-muted">${metaLine}</span>
+                ${lowStockBadge}
+              </div>
+              <button onclick="toggleAdherence('${key}')" class="touch-target px-3 py-1 rounded-lg theme-surface theme-border text-xs font-semibold hover:border-strong transition shadow flex-shrink-0">
+                ${statusBadge}
+              </button>
+            </div>
+          `;
+    });
+
+    innerHTML += `</div>`;
+    slotBlock.innerHTML = innerHTML;
+    container.appendChild(slotBlock);
+  });
+
+  const scoreEl = document.getElementById('adherenceScore');
+  const progressBar = document.getElementById('adherenceProgressBar');
+
+  if (totalSlotsCount === 0) {
+    scoreEl.innerText = 'Aucune prise programmée';
+    progressBar.style.width = '0%';
+  } else {
+    const pct = Math.round((takenSlotsCount / totalSlotsCount) * 100);
+    scoreEl.innerText = `${pct}% validé (${takenSlotsCount}/${totalSlotsCount})`;
+    progressBar.style.width = `${pct}%`;
+  }
+}
+
+async function adjustTreatmentStockOnAdherence(treatmentId, prevStatus, nextStatus) {
+  const treatment = await dbGet('treatments', treatmentId);
+  if (!treatment || !treatment.stockAlertEnabled || typeof treatment.stockRemaining !== 'number') return;
+
+  const step = Number(treatment.posologyValue) || 1;
+  let updated = false;
+
+  if (prevStatus !== 'taken' && nextStatus === 'taken') {
+    treatment.stockRemaining = Math.max(0, Math.round((treatment.stockRemaining - step) * 100) / 100);
+    updated = true;
+  } else if (prevStatus === 'taken' && nextStatus !== 'taken') {
+    treatment.stockRemaining = Math.round((treatment.stockRemaining + step) * 100) / 100;
+    updated = true;
+  }
+
+  if (updated) {
+    await dbPut('treatments', treatment);
+    if (nextStatus === 'taken' && treatment.stockRemaining <= (treatment.stockThreshold ?? 0)) {
+      const msg = `Stock faible pour ${treatment.name} : il reste ${treatment.stockRemaining} (${treatment.posologyUnit || 'quantité'}).`;
+      window.AppLogger?.warn('ui.js::adjustTreatmentStockOnAdherence', msg);
+      if ('Notification' in window && Notification.permission === 'granted') {
+        new Notification('Alerte Stock Complément', { body: msg });
+      }
+    }
+  }
+}
+
+async function toggleAdherence(slotKey) {
+  const log = await getOrCreateDailyLog(currentDate);
+  const curRecord = log.adherence[slotKey] || { status: 'pending', timestamp: null };
+  const curStatus = curRecord.status;
+
+  let nextStatus = 'pending';
+  let nextTimestamp = null;
+
+  if (curStatus === 'pending') {
+    nextStatus = 'taken';
+    const now = new Date();
+    nextTimestamp = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  } else if (curStatus === 'taken') {
+    nextStatus = 'missed';
+  }
+
+  const lastUnderscore = slotKey.lastIndexOf('_');
+  const treatmentId = lastUnderscore > -1 ? slotKey.substring(0, lastUnderscore) : slotKey;
+  await adjustTreatmentStockOnAdherence(treatmentId, curStatus, nextStatus);
+
+  log.adherence[slotKey] = { status: nextStatus, timestamp: nextTimestamp };
+  await dbPut('dailyLogs', log);
+  refreshDashboard();
+}
+
+// --- FACTEURS DE BIEN-ÊTRE & SLIDERS ---
+function getStatusClassForScore(val) {
+  if (val >= 8) return 'badge-status-optimal';
+  if (val >= 6) return 'badge-status-good';
+  if (val >= 4) return 'badge-status-warning';
+  return 'badge-status-danger';
+}
+
+async function renderEvaluationFactors(dailyLog, allFactors) {
+  const fav = document.getElementById('favoriteFactorsList');
+  const sec = document.getElementById('secondaryFactorsList');
+  const occ = document.getElementById('occasionalFactorsList');
+
+  fav.innerHTML = '';
+  sec.innerHTML = '';
+  occ.innerHTML = '';
+
+  let sum = 0;
+  let count = 0;
+
+  const sortedFactors = sortWellbeingFactors(allFactors);
+
+  sortedFactors.forEach((factor, idx) => {
+    const colorIdx = typeof factor.colorIndex === 'number' ? (factor.colorIndex % 6) : (idx % 6);
+
+    if (factor.category === 'occasional') {
+      const checked = !!dailyLog.occasional[factor.id];
+      const div = document.createElement('div');
+      div.className = `flex items-center justify-between p-2.5 rounded-lg theme-inner theme-border factor-color-${colorIdx}`;
+      div.innerHTML = `
+        <span class="text-xs font-medium theme-text-main flex items-center space-x-2">
+          <span class="w-2 h-2 rounded-full factor-dot-${colorIdx} inline-block"></span>
+          <span>${factor.label}</span>
+        </span>
+        <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleOccasional('${factor.id}', this.checked)" class="theme-checkbox">
+      `;
+      occ.appendChild(div);
+      return;
+    }
+
+    const val = dailyLog.evaluations[factor.id] !== undefined ? dailyLog.evaluations[factor.id] : (factor.defaultValue ?? 5);
+    sum += val;
+    count++;
+
+    const statusClass = getStatusClassForScore(val);
+
+    const el = document.createElement('div');
+    el.className = `theme-inner p-3 theme-border factor-color-${colorIdx} space-y-2 glow-card`;
+    el.innerHTML = `
+      <div class="flex justify-between items-center text-xs">
+        <span onclick="openFactorDetailModal('${factor.id}')" class="font-medium theme-text-heading cursor-pointer hover:opacity-80 flex items-center space-x-1.5">
+          <span class="w-2 h-2 rounded-full factor-dot-${colorIdx} inline-block"></span>
+          <span>${factor.label}</span>
+          <span class="text-[10px] theme-text-subtle">📈</span>
+        </span>
+        <span class="font-bold ${statusClass}" id="val_${factor.id}">${val}/10</span>
+      </div>
+      <div class="drag-slider-track" id="track_${factor.id}">
+        <div class="drag-slider-fill" id="fill_${factor.id}" style="width: ${val * 10}%;"></div>
+        <div class="drag-slider-thumb flex items-center justify-center font-bold text-[10px]" 
+             id="thumb_${factor.id}" style="left: calc(${val * 10}% - 16px);">
+          <span id="thumbVal_${factor.id}">${val}</span>
+        </div>
+      </div>
+    `;
+
+    if (factor.category === 'favorite') fav.appendChild(el);
+    else sec.appendChild(el);
+  });
+
+  const avgScoreEl = document.getElementById('dailyAvgScore');
+  const badgeEl = document.getElementById('dailyAvgBadge');
+
+  if (count > 0) {
+    const avg = (sum / count).toFixed(1);
+    avgScoreEl.innerText = `${avg}/10`;
+    avgScoreEl.className = `text-base font-extrabold ${getStatusClassForScore(parseFloat(avg))}`;
+
+    badgeEl.classList.remove('hidden');
+    if (avg >= 8) {
+      badgeEl.innerText = 'Optimal';
+      badgeEl.className = 'text-[10px] px-1.5 py-0.5 rounded badge-box-optimal';
+    } else if (avg >= 6) {
+      badgeEl.innerText = 'Bon';
+      badgeEl.className = 'text-[10px] px-1.5 py-0.5 rounded badge-box-good';
+    } else if (avg >= 4) {
+      badgeEl.innerText = 'Moyen';
+      badgeEl.className = 'text-[10px] px-1.5 py-0.5 rounded badge-box-warning';
+    } else {
+      badgeEl.innerText = 'Difficile';
+      badgeEl.className = 'text-[10px] px-1.5 py-0.5 rounded badge-box-danger';
+    }
+  } else {
+    avgScoreEl.innerText = '--/10';
+    badgeEl.classList.add('hidden');
+  }
+
+  document.getElementById('dailyNoteTextarea').value = dailyLog.notes || '';
+}
+
+async function updateSlider(factorId, value) {
+  const valNum = parseInt(value, 10);
+  const valDisplay = document.getElementById(`val_${factorId}`);
+  if (valDisplay) {
+    valDisplay.innerText = `${valNum}/10`;
+    valDisplay.className = `font-bold ${getStatusClassForScore(valNum)}`;
+  }
+
+  const log = await getOrCreateDailyLog(currentDate);
+  log.evaluations[factorId] = valNum;
+  await dbPut('dailyLogs', log);
+
+  const factors = await getProfileFactors();
+  const numFactors = factors.filter(f => f.category !== 'occasional');
+  let sum = 0;
+  numFactors.forEach(f => {
+    sum += (log.evaluations[f.id] !== undefined ? log.evaluations[f.id] : (f.defaultValue ?? 5));
+  });
+  if (numFactors.length > 0) {
+    const avg = (sum / numFactors.length).toFixed(1);
+    const avgScoreEl = document.getElementById('dailyAvgScore');
+    avgScoreEl.innerText = `${avg}/10`;
+    avgScoreEl.className = `text-base font-extrabold ${getStatusClassForScore(parseFloat(avg))}`;
+  }
+}
+
+async function toggleOccasional(factorId, checked) {
+  const log = await getOrCreateDailyLog(currentDate);
+  log.occasional[factorId] = checked;
+  await dbPut('dailyLogs', log);
+}
+
+function setupNotesListener() {
+  const textarea = document.getElementById('dailyNoteTextarea');
+  const statusEl = document.getElementById('noteSavedStatus');
+
+  textarea.addEventListener('input', () => {
+    statusEl.innerText = 'Modification...';
+    statusEl.className = 'text-[10px] badge-status-warning';
+
+    clearTimeout(noteDebounceTimer);
+    noteDebounceTimer = setTimeout(async () => {
+      const log = await getOrCreateDailyLog(currentDate);
+      log.notes = textarea.value;
+      await dbPut('dailyLogs', log);
+      statusEl.innerText = 'Enregistré';
+      statusEl.className = 'text-[10px] theme-text-subtle';
+    }, 600);
+  });
+}
+
+function attachStrictDragListeners(factors) {
+  factors.filter(f => f.category !== 'occasional').forEach(f => {
+    const track = document.getElementById(`track_${f.id}`);
+    const thumb = document.getElementById(`thumb_${f.id}`);
+    const fill = document.getElementById(`fill_${f.id}`);
+    const display = document.getElementById(`val_${f.id}`);
+    const thumbVal = document.getElementById(`thumbVal_${f.id}`);
+    if (!track || !thumb) return;
+
+    let isDragging = false;
+    let startX = 0;
+    let hasMoved = false;
+
+    const onTouchStart = (e) => {
+      isDragging = true;
+      hasMoved = false;
+      startX = e.touches ? e.touches[0].clientX : e.clientX;
+      thumb.style.transition = 'none';
+      fill.style.transition = 'none';
+    };
+
+    const onTouchMove = (e) => {
+      if (!isDragging) return;
+      const currentX = e.touches ? e.touches[0].clientX : e.clientX;
+      if (Math.abs(currentX - startX) > 4) hasMoved = true;
+      if (!hasMoved) return;
+
+      const rect = track.getBoundingClientRect();
+      let ratio = (currentX - rect.left) / rect.width;
+      ratio = Math.max(0, Math.min(1, ratio));
+      const score = Math.round(ratio * 10);
+
+      fill.style.width = `${ratio * 100}%`;
+      thumb.style.left = `calc(${ratio * 100}% - 16px)`;
+      display.innerText = `${score}/10`;
+      display.className = `font-bold ${getStatusClassForScore(score)}`;
+      thumbVal.innerText = score;
+    };
+
+    const onTouchEnd = async () => {
+      if (!isDragging) return;
+      isDragging = false;
+      thumb.style.transition = '';
+      fill.style.transition = '';
+
+      if (hasMoved) {
+        const currentScore = parseInt(thumbVal.innerText, 10);
+        await updateSlider(f.id, currentScore);
+      }
+    };
+
+    thumb.addEventListener('touchstart', onTouchStart, { passive: true });
+    window.addEventListener('touchmove', onTouchMove, { passive: true });
+    window.addEventListener('touchend', onTouchEnd);
+
+    thumb.addEventListener('mousedown', onTouchStart);
+    window.addEventListener('mousemove', onTouchMove);
+    window.addEventListener('mouseup', onTouchEnd);
+  });
+}
+
+let screenWakeLockSentinel = null;
+let wakeLockDesired = false;
+
+function switchSettingsTab(tabName) {
+  const genPane = document.getElementById('settingsTabGeneral');
+  const dbgPane = document.getElementById('settingsTabDebug');
+  const btnGen = document.getElementById('btnSettingsTabGeneral');
+  const btnDbg = document.getElementById('btnSettingsTabDebug');
+
+  const debugTabVisible = btnDbg ? !btnDbg.classList.contains('hidden') : false;
+
+  if (tabName === 'debug') {
+    if (!debugTabVisible) return;
+    genPane?.classList.add('hidden');
+    dbgPane?.classList.remove('hidden');
+    if (btnGen) btnGen.className = 'px-3 py-1.5 rounded-lg btn-secondary text-xs font-semibold';
+    if (btnDbg) btnDbg.className = 'px-3 py-1.5 rounded-lg btn-primary text-xs font-semibold';
+    updateDebugStatusIndicators();
+  } else {
+    dbgPane?.classList.add('hidden');
+    genPane?.classList.remove('hidden');
+    if (btnGen) btnGen.className = 'px-3 py-1.5 rounded-lg btn-primary text-xs font-semibold';
+    if (btnDbg) {
+      btnDbg.className = 'px-3 py-1.5 rounded-lg btn-secondary text-xs font-semibold';
+      if (!debugTabVisible) btnDbg.classList.add('hidden');
+    }
+  }
+}
+
+function updateDebugStatusIndicators() {
+  const permEl = document.getElementById('debugNotifyPermStatus');
+  if (permEl) {
+    const perm = 'Notification' in window ? Notification.permission : 'non-supporté';
+    permEl.innerText = perm;
+    permEl.className = `font-bold ${perm === 'granted' ? 'badge-status-optimal' : 'badge-status-warning'}`;
+  }
+
+  const wlEl = document.getElementById('debugWakeLockStatus');
+  if (wlEl) {
+    const isActive = !!screenWakeLockSentinel;
+    wlEl.innerText = isActive ? 'Actif (écran maintenu)' : 'Inactif';
+    wlEl.className = `font-bold ${isActive ? 'badge-status-optimal' : 'theme-text-subtle'}`;
+  }
+}
+
+async function toggleDebugMode(enabled, save = true) {
+  const tabBtn = document.getElementById('btnSettingsTabDebug');
+  if (tabBtn) {
+    tabBtn.classList.toggle('hidden', !enabled);
+  }
+  if (!enabled) {
+    switchSettingsTab('general');
+  }
+  if (save) {
+    const settings = (await dbGet('settings', 'app_settings')) || { key: 'app_settings' };
+    settings.debugMode = !!enabled;
+    await dbPut('settings', settings);
+  }
+}
+
+async function toggleScreenWakeLock(enabled, save = true) {
+  wakeLockDesired = !!enabled;
+  const chk = document.getElementById('chkWakeLock');
+  if (chk) chk.checked = wakeLockDesired;
+
+  if (wakeLockDesired) {
+    if (!('wakeLock' in navigator)) {
+      window.AppLogger?.warn('ui.js::toggleScreenWakeLock', 'Screen Wake Lock non supporté par ce navigateur');
+      alert('Le verrouillage d’écran (Wake Lock) n’est pas pris en charge par ce navigateur.');
+      wakeLockDesired = false;
+      if (chk) chk.checked = false;
+    } else {
+      try {
+        screenWakeLockSentinel = await navigator.wakeLock.request('screen');
+        window.AppLogger?.info('ui.js::toggleScreenWakeLock', 'Verrouillage d’écran activé');
+        screenWakeLockSentinel.addEventListener('release', () => {
+          screenWakeLockSentinel = null;
+          updateDebugStatusIndicators();
+        });
+      } catch (err) {
+        window.AppLogger?.error('ui.js::toggleScreenWakeLock', 'Échec activation Wake Lock', err);
+        alert(`Impossible d’activer le verrouillage d’écran : ${err.message || err}`);
+        wakeLockDesired = false;
+        if (chk) chk.checked = false;
+      }
+    }
+  } else if (screenWakeLockSentinel) {
+    try {
+      await screenWakeLockSentinel.release();
+    } catch (_) {}
+    screenWakeLockSentinel = null;
+    window.AppLogger?.info('ui.js::toggleScreenWakeLock', 'Verrouillage d’écran désactivé');
+  }
+
+  updateDebugStatusIndicators();
+
+  if (save) {
+    const settings = (await dbGet('settings', 'app_settings')) || { key: 'app_settings' };
+    settings.wakeLockEnabled = wakeLockDesired;
+    await dbPut('settings', settings);
+  }
+}
+
+async function testAndroidNotificationNow() {
+  try {
+    if (!('Notification' in window)) {
+      alert('API Notification non disponible sur ce navigateur.');
+      return;
+    }
+    if (Notification.permission !== 'granted') {
+      const perm = await Notification.requestPermission();
+      updateDebugStatusIndicators();
+      if (perm !== 'granted') {
+        window.AppLogger?.warn('ui.js::testAndroidNotificationNow', 'Permission refusée lors du test', { perm });
+        alert(`Permission notification non accordée (${perm}). Autorisez les notifications dans les paramètres Android.`);
+        return;
+      }
+    }
+
+    const now = new Date();
+    const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    await sendNativePhoneNotification(
+      `Test Notification Android (${hhmm})`,
+      'Si cette alerte apparaît dans votre barre Android, vos rappels sont opérationnels.',
+      'all',
+      'Test Notification Android'
+    );
+    window.AppLogger?.info('ui.js::testAndroidNotificationNow', 'Notification de test envoyée', { hhmm });
+  } catch (err) {
+    window.AppLogger?.error('ui.js::testAndroidNotificationNow', 'Erreur envoi notification test', err);
+    alert(`Erreur lors de l'envoi de la notification : ${err.message || err}`);
+  }
+}
+
+// --- MODALES PARAMÈTRES & NOTIFICATIONS ---
+async function openSettingsModal() {
+  const settings = (await dbGet('settings', 'app_settings')) || {};
+  const timeSlots = settings.timeSlots || { matin: '08:00', midi: '12:30', soir: '19:30', coucher: '22:30' };
+  if (document.getElementById('timeSlot_matin')) document.getElementById('timeSlot_matin').value = timeSlots.matin || '08:00';
+  if (document.getElementById('timeSlot_midi')) document.getElementById('timeSlot_midi').value = timeSlots.midi || '12:30';
+  if (document.getElementById('timeSlot_soir')) document.getElementById('timeSlot_soir').value = timeSlots.soir || '19:30';
+  if (document.getElementById('timeSlot_coucher')) document.getElementById('timeSlot_coucher').value = timeSlots.coucher || '22:30';
+
+  const notifyBtn = document.getElementById('btnRequestNotify');
+  if (notifyBtn && 'Notification' in window && Notification.permission === 'granted') {
+    notifyBtn.innerText = '✓ Alertes actives';
+    notifyBtn.className = 'px-2.5 py-1 badge-box-optimal text-[11px] font-semibold';
+  }
+
+  const activePalette = getCurrentPalette();
+  document.querySelectorAll('#paletteSelectionGroup button').forEach(btn => {
+    if (btn.getAttribute('data-palette') === activePalette) {
+      btn.classList.add('theme-border-strong', 'btn-primary');
+      btn.classList.remove('btn-secondary');
+    } else {
+      btn.classList.remove('theme-border-strong', 'btn-primary');
+      btn.classList.add('btn-secondary');
+    }
+  });
+
+  document.getElementById('chkHighContrast').checked = !!settings.highContrast;
+  const debugEnabled = !!settings.debugMode;
+  const chkDebug = document.getElementById('chkDebugMode');
+  if (chkDebug) chkDebug.checked = debugEnabled;
+  await toggleDebugMode(debugEnabled, false);
+  switchSettingsTab('general');
+
+  const chkWl = document.getElementById('chkWakeLock');
+  if (chkWl) chkWl.checked = !!settings.wakeLockEnabled || !!screenWakeLockSentinel;
+  updateDebugStatusIndicators();
+
+  document.getElementById('settingsModal').classList.remove('hidden');
+}
+
+function closeSettingsModal() {
+  document.getElementById('settingsModal').classList.add('hidden');
+}
+
+async function saveTimeSlotPreference(slot, val) {
+  const settings = (await dbGet('settings', 'app_settings')) || { key: 'app_settings' };
+  if (!settings.timeSlots) settings.timeSlots = {};
+  settings.timeSlots[slot] = val;
+  await dbPut('settings', settings);
+}
+
+async function requestNotificationAccess() {
+  if (!('Notification' in window)) {
+    alert('Les notifications ne sont pas prises en charge par ce navigateur.');
+    return;
+  }
+  const perm = await Notification.requestPermission();
+  if (perm === 'granted') {
+    const btn = document.getElementById('btnRequestNotify');
+    if (btn) {
+      btn.innerText = '✓ Alertes actives';
+      btn.className = 'px-2.5 py-1 badge-box-optimal text-[11px] font-semibold';
+    }
+    window.AppLogger?.info('ui.js::requestNotificationAccess', 'Notifications système autorisées sur le téléphone');
+  } else {
+    alert('Autorisation refusée ou bloquée par les paramètres du téléphone.');
+  }
+}
+
+let lastTriggeredReminderSlot = 'all';
+let lastTriggeredReminderLabel = 'Rappel de prise';
+const firedRemindersSession = new Set();
+
+const DEFAULT_SLOT_HOURS = {
+  matin: '08:00',
+  midi: '12:30',
+  soir: '19:30',
+  coucher: '22:30'
+};
+
+async function openScheduledReminderModal(slotId = 'all', slotLabel = 'Rappel de prise') {
+  try {
+    lastTriggeredReminderSlot = slotId;
+    lastTriggeredReminderLabel = slotLabel;
+
+    const todayIso = new Date().toISOString().split('T')[0];
+    if (currentDate !== todayIso) {
+      currentDate = todayIso;
+      syncNativeDatePicker();
+      renderDateBands();
+    }
+
+    const log = await getOrCreateDailyLog(currentDate);
+    const allTreatments = await getProfileTreatments();
+    const allFactors = await getProfileFactors();
+
+    document.getElementById('srModalTitle').innerText = slotLabel;
+
+    // Filtrer les compléments concernés par le créneau (ou afficher tous les créneaux du jour en mode simulation globale)
+    const reminderEntries = [];
+    allTreatments.forEach(t => {
+      const slots = t.slots || [];
+      if (slotId === 'all') {
+        slots.forEach(s => reminderEntries.push({ treatment: t, slot: s }));
+      } else if (slots.includes(slotId)) {
+        reminderEntries.push({ treatment: t, slot: slotId });
+      }
+    });
+
+    const countBadge = document.getElementById('srTreatmentsCountBadge');
+    if (countBadge) {
+      countBadge.innerText = `${reminderEntries.length} prise${reminderEntries.length > 1 ? 's' : ''}`;
+    }
+
+    const listEl = document.getElementById('srTreatmentsList');
+    listEl.innerHTML = '';
+
+    if (reminderEntries.length === 0) {
+      listEl.innerHTML = `<div class="theme-inner p-3 theme-border text-[11px] theme-text-subtle">Aucun complément programmé sur ce créneau.</div>`;
+    } else {
+      reminderEntries.forEach(({ treatment, slot }) => {
+        const key = `${treatment.id}_${slot}`;
+        const adRecord = log.adherence[key] || { status: 'pending', timestamp: null };
+        const isTaken = adRecord.status === 'taken';
+        const posologyText = treatment.posologyValue
+          ? `${treatment.posologyValue} ${treatment.posologyUnit || 'quantité'}`
+          : (treatment.dosage || '1 unité');
+
+        const card = document.createElement('div');
+        card.className = `p-3 rounded-lg flex items-center justify-between transition ${
+          isTaken ? 'badge-box-optimal' : 'theme-inner theme-border'
+        }`;
+        card.innerHTML = `
+          <div class="pr-2 flex-1">
+            <div class="text-xs font-bold theme-text-heading">${treatment.name}</div>
+            <div class="text-[11px] theme-text-main mt-0.5">
+              Posologie : <strong>${posologyText}</strong> • ${treatment.form}
+            </div>
+            <div class="text-[10px] theme-text-subtle mt-0.5">Créneau : ${slot}</div>
+          </div>
+          <button type="button" onclick="validateReminderDose('${key}', '${slotId}', '${slotLabel.replace(/'/g, "\\'")}')"
+                  class="touch-target px-3 py-1.5 rounded-lg ${isTaken ? 'theme-surface theme-border badge-status-optimal' : 'btn-primary'} text-xs font-bold shadow flex-shrink-0">
+            ${isTaken ? `✓ Pris${adRecord.timestamp ? ' à ' + adRecord.timestamp : ''}` : '✓ Valider la prise'}
+          </button>
+        `;
+        listEl.appendChild(card);
+      });
+    }
+
+    // Facteurs sélectionnés du profil (favoris en priorité, puis secondaires)
+    const factorsListEl = document.getElementById('srFactorsList');
+    factorsListEl.innerHTML = '';
+
+    const evaluableFactors = allFactors
+      .filter(f => f.category !== 'occasional')
+      .sort((a, b) => (a.category === 'favorite' ? -1 : 1) - (b.category === 'favorite' ? -1 : 1));
+
+    if (evaluableFactors.length === 0) {
+      factorsListEl.innerHTML = `<div class="theme-inner p-3 theme-border text-[11px] theme-text-subtle">Aucun facteur sélectionné pour ce profil.</div>`;
+    } else {
+      evaluableFactors.forEach(f => {
+        const val = log.evaluations[f.id] !== undefined ? log.evaluations[f.id] : (f.defaultValue ?? 5);
+        const favTag = f.category === 'favorite'
+          ? '<span class="text-[9px] px-1.5 py-0.5 rounded badge-box-optimal ml-1">Favori</span>'
+          : '';
+        const item = document.createElement('div');
+        item.className = 'theme-inner p-2.5 theme-border space-y-1.5';
+        item.innerHTML = `
+          <div class="flex justify-between items-center text-xs">
+            <span class="theme-text-heading font-medium">${f.label}${favTag}</span>
+            <span class="font-bold ${getStatusClassForScore(val)}" id="sr_val_${f.id}">${val}/10</span>
+          </div>
+          <input type="range" min="0" max="10" step="1" value="${val}" data-sr-factor="${f.id}"
+                 oninput="updateReminderFactorPreview('${f.id}', this.value)"
+                 class="w-full h-2 theme-surface rounded-lg appearance-none cursor-pointer theme-checkbox">
+        `;
+        factorsListEl.appendChild(item);
+      });
+    }
+
+    document.getElementById('scheduledReminderModal').classList.remove('hidden');
+  } catch (err) {
+    window.AppLogger?.error('ui.js::openScheduledReminderModal', 'Erreur ouverture écran de rappel', err);
+  }
+}
+
+function closeScheduledReminderModal() {
+  document.getElementById('scheduledReminderModal')?.classList.add('hidden');
+}
+
+function updateReminderFactorPreview(factorId, rawVal) {
+  const valNum = parseInt(rawVal, 10);
+  const label = document.getElementById(`sr_val_${factorId}`);
+  if (label) {
+    label.innerText = `${valNum}/10`;
+    label.className = `font-bold ${getStatusClassForScore(valNum)}`;
+  }
+}
+
+async function validateReminderDose(slotKey, modalSlotId, modalSlotLabel) {
+  const log = await getOrCreateDailyLog(currentDate);
+  const curRecord = log.adherence[slotKey] || { status: 'pending', timestamp: null };
+  const curStatus = curRecord.status;
+
+  const nextStatus = curStatus === 'taken' ? 'pending' : 'taken';
+  const now = new Date();
+  const nextTimestamp = nextStatus === 'taken'
+    ? `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+    : null;
+
+  const lastUnderscore = slotKey.lastIndexOf('_');
+  const treatmentId = lastUnderscore > -1 ? slotKey.substring(0, lastUnderscore) : slotKey;
+  await adjustTreatmentStockOnAdherence(treatmentId, curStatus, nextStatus);
+
+  log.adherence[slotKey] = { status: nextStatus, timestamp: nextTimestamp };
+  await dbPut('dailyLogs', log);
+
+  await refreshDashboard();
+  await openScheduledReminderModal(modalSlotId, modalSlotLabel);
+}
+
+async function validateScheduledReminderScreen() {
+  try {
+    const log = await getOrCreateDailyLog(currentDate);
+    const inputs = document.querySelectorAll('#srFactorsList input[data-sr-factor]');
+    inputs.forEach(input => {
+      const factorId = input.getAttribute('data-sr-factor');
+      const valNum = parseInt(input.value, 10);
+      if (factorId && !isNaN(valNum)) {
+        log.evaluations[factorId] = valNum;
+      }
+    });
+    await dbPut('dailyLogs', log);
+    window.AppLogger?.info('ui.js::validateScheduledReminderScreen', 'Prises et facteurs validés depuis le rappel', { date: currentDate });
+    closeScheduledReminderModal();
+    await refreshDashboard();
+  } catch (err) {
+    window.AppLogger?.error('ui.js::validateScheduledReminderScreen', 'Erreur validation rappel programmé', err);
+  }
+}
+
+async function sendNativePhoneNotification(title, body, slotId, slotLabel) {
+  if (!('Notification' in window) || Notification.permission !== 'granted') {
+    window.AppLogger?.warn('ui.js::sendNativePhoneNotification', 'Permission notification téléphone non accordée');
+    return;
+  }
+
+  const options = {
+    body,
+    icon: './icon.svg',
+    badge: './icon.svg',
+    tag: `kderm-reminder-${slotId}`,
+    renotify: true,
+    data: { slotId, slotLabel }
+  };
+
+  if ('serviceWorker' in navigator) {
+    const reg = await navigator.serviceWorker.getRegistration();
+    if (reg && reg.showNotification) {
+      await reg.showNotification(title, options);
+      return;
+    }
+  }
+
+  const notif = new Notification(title, options);
+  notif.onclick = () => {
+    window.focus();
+    openScheduledReminderModal(slotId, slotLabel);
+  };
+}
+
+async function triggerScheduledReminder(slotId, slotLabel) {
+  const treatments = await getProfileTreatments();
+  const matching = slotId === 'all'
+    ? treatments
+    : treatments.filter(t => (t.slots || []).includes(slotId));
+
+  if (matching.length === 0) return;
+
+  const title = `Suivi Bien-être • ${slotLabel}`;
+  const body = matching
+    .map(t => `${t.name} : ${t.posologyValue || 1} ${t.posologyUnit || 'quantité'}`)
+    .join(' | ');
+
+  window.AppLogger?.info('ui.js::triggerScheduledReminder', 'Notification téléphone déclenchée', { slotId, title, body });
+  await sendNativePhoneNotification(title, body, slotId, slotLabel);
+}
+
+function parseHHMMToMinutes(hhmmStr) {
+  if (!hhmmStr || typeof hhmmStr !== 'string' || !hhmmStr.includes(':')) return null;
+  const [hStr, mStr] = hhmmStr.split(':');
+  const h = parseInt(hStr, 10);
+  const m = parseInt(mStr, 10);
+  if (isNaN(h) || isNaN(m)) return null;
+  return h * 60 + m;
+}
+
+function isWithinTwoMinuteCatchupWindow(scheduledHHMM, nowMinutes) {
+  const targetMinutes = parseHHMMToMinutes(scheduledHHMM);
+  if (targetMinutes === null) return false;
+  const diff = nowMinutes - targetMinutes;
+  return diff >= 0 && diff <= 2;
+}
+
+function startScheduledReminderChecker() {
+  setInterval(async () => {
+    if (!activeProfileId || !dbInstance) return;
+    const now = new Date();
+    const todayIso = now.toISOString().split('T')[0];
+    const nowMinutes = now.getHours() * 60 + now.getMinutes();
+
+    const settings = (await dbGet('settings', 'app_settings')) || {};
+    const fallbackHours = {
+      matin: settings.timeSlots?.matin || DEFAULT_SLOT_HOURS.matin,
+      midi: settings.timeSlots?.midi || DEFAULT_SLOT_HOURS.midi,
+      soir: settings.timeSlots?.soir || DEFAULT_SLOT_HOURS.soir,
+      coucher: settings.timeSlots?.coucher || DEFAULT_SLOT_HOURS.coucher
+    };
+
+    const treatments = await getProfileTreatments();
+
+    const slotLabels = {
+      matin: 'Prise du Matin',
+      midi: 'Prise du Midi',
+      soir: 'Prise du Soir',
+      coucher: 'Prise du Coucher'
+    };
+
+    // 1. Créneaux standards avec fenêtre de rattrapage de 2 minutes
+    for (const slotId of ['matin', 'midi', 'soir', 'coucher']) {
+      const dueEntries = [];
+      treatments.forEach(t => {
+        if (!(t.slots || []).includes(slotId)) return;
+        const effectiveHour = t.slotHours?.[slotId] || fallbackHours[slotId];
+        if (isWithinTwoMinuteCatchupWindow(effectiveHour, nowMinutes)) {
+          const dedupKey = `${activeProfileId}_${todayIso}_${t.id}_${slotId}_${effectiveHour}`;
+          if (!firedRemindersSession.has(dedupKey)) {
+            firedRemindersSession.add(dedupKey);
+            dueEntries.push({ treatment: t, effectiveHour });
+          }
+        }
+      });
+
+      if (dueEntries.length > 0) {
+        const displayHour = dueEntries[0].effectiveHour;
+        const title = `Suivi Bien-être • ${slotLabels[slotId]} (${displayHour})`;
+        const body = dueEntries
+          .map(({ treatment }) => {
+            const blk = (treatment.intakeBlocks || []).find(b => b.slotKey === slotId);
+            const qty = blk?.posologyValue ?? treatment.posologyValue ?? 1;
+            const unit = blk?.posologyUnit || treatment.posologyUnit || 'quantité';
+            return `${treatment.name} : ${qty} ${unit}`;
+          })
+          .join(' | ');
+        await sendNativePhoneNotification(title, body, slotId, `${slotLabels[slotId]} (${displayHour})`);
+      }
+    }
+
+    // 2. Heures précises (HH:MM) enregistrées dans Traitements & Compléments avec rattrapage de 2 minutes
+    const dueExactByHour = {};
+    treatments.forEach(t => {
+      (t.slots || []).forEach(slotKey => {
+        if (['matin', 'midi', 'soir', 'coucher'].includes(slotKey)) return;
+        const effectiveHour = t.slotHours?.[slotKey] || slotKey;
+        if (isWithinTwoMinuteCatchupWindow(effectiveHour, nowMinutes)) {
+          const dedupExact = `${activeProfileId}_${todayIso}_${t.id}_exact_${effectiveHour}`;
+          if (!firedRemindersSession.has(dedupExact)) {
+            firedRemindersSession.add(dedupExact);
+            if (!dueExactByHour[effectiveHour]) dueExactByHour[effectiveHour] = [];
+            dueExactByHour[effectiveHour].push(t);
+          }
+        }
+      });
+    });
+
+    for (const [hourKey, matchedTreatments] of Object.entries(dueExactByHour)) {
+      const title = `Suivi Bien-être • Prise à ${hourKey}`;
+      const body = matchedTreatments
+        .map(t => {
+          const blk = (t.intakeBlocks || []).find(b => b.slotKey === hourKey || b.time === hourKey);
+          const qty = blk?.posologyValue ?? t.posologyValue ?? 1;
+          const unit = blk?.posologyUnit || t.posologyUnit || 'quantité';
+          return `${t.name} : ${qty} ${unit}`;
+        })
+        .join(' | ');
+      await sendNativePhoneNotification(title, body, hourKey, `Prise programmée à ${hourKey}`);
+    }
+  }, 15000);
+}
+
+async function generateRealisticDemoData() {
+  if (!confirm('Générer 30 jours de données simulées ?')) return;
+
+  const treatments = await getProfileTreatments();
+  const factors = await getProfileFactors();
+  const today = new Date();
+
+  for (let i = 29; i >= 0; i--) {
+    const d = new Date(today);
+    d.setDate(today.getDate() - i);
+    const iso = d.toISOString().split('T')[0];
+
+    const log = {
+      id: activeProfileId ? `${activeProfileId}_${iso}` : iso,
+      profileId: activeProfileId,
+      date: iso,
+      adherence: {},
+      evaluations: {},
+      occasional: {},
+      notes: i % 7 === 0 ? 'Bilan de fin de semaine : bonne forme globale.' : ''
+    };
+
+    treatments.forEach(t => {
+      t.slots.forEach(slot => {
+        const key = `${t.id}_${slot}`;
+        const isTaken = Math.random() < 0.85;
+        log.adherence[key] = {
+          status: isTaken ? 'taken' : 'missed',
+          timestamp: isTaken ? (slot === 'matin' ? '08:10' : (slot === 'midi' ? '12:45' : (slot === 'soir' ? '19:40' : '22:15'))) : null
+        };
+      });
+    });
+
+    const progressFactor = (30 - i) / 30;
+    factors.forEach(f => {
+      if (f.category === 'occasional') {
+        log.occasional[f.id] = (i === 25 || i === 24);
+      } else {
+        const base = f.defaultValue ?? 5;
+        const simulated = Math.min(10, Math.max(2, Math.round(base + (progressFactor * 2.5) + (Math.random() * 2 - 1))));
+        log.evaluations[f.id] = simulated;
+      }
+    });
+
+    await dbPut('dailyLogs', log);
+  }
+
+  alert('Simulation sur 30 jours générée ! Ouvrez le « Bilan » pour voir les résultats.');
+  closeSettingsModal();
+  await refreshDashboard();
+}
+
+// --- MODALES CONTEXTUELLES ---
+async function openQuickEvalModal() {
+  const factors = await getProfileFactors();
+  const log = await getOrCreateDailyLog(currentDate);
+  const container = document.getElementById('quickEvalList');
+  container.innerHTML = '';
+
+  factors.filter(f => f.category !== 'occasional').forEach(f => {
+    const val = log.evaluations[f.id] !== undefined ? log.evaluations[f.id] : (f.defaultValue ?? 5);
+    const item = document.createElement('div');
+    item.className = 'theme-inner p-3 theme-border space-y-1.5';
+    item.innerHTML = `
+      <div class="flex justify-between text-xs">
+        <span class="theme-text-heading font-medium">${f.label}</span>
+        <span class="font-bold theme-text-muted" id="qe_val_${f.id}">${val}/10</span>
+      </div>
+      <input type="range" min="0" max="10" value="${val}" 
+             oninput="document.getElementById('qe_val_${f.id}').innerText = this.value + '/10'; updateSlider('${f.id}', this.value)" 
+             class="w-full h-2 theme-surface rounded-lg appearance-none cursor-pointer theme-checkbox">
+    `;
+    container.appendChild(item);
+  });
+
+  document.getElementById('quickEvalModal').classList.remove('hidden');
+}
+
+function closeQuickEvalModal() {
+  document.getElementById('quickEvalModal').classList.add('hidden');
+  refreshDashboard();
+}
+
+async function openTreatmentDetailModal(treatmentId) {
+  currentSelectedTreatmentId = treatmentId;
+  const treatment = await dbGet('treatments', treatmentId);
+  if (!treatment) return;
+
+  document.getElementById('tdModalTitle').innerText = treatment.name;
+  const logs = await getProfileDailyLogs();
+
+  let scheduledCount = 0;
+  let takenCount = 0;
+  const recentLogs = logs.slice(-30);
+  recentLogs.forEach(l => {
+    if (l.adherence) {
+      treatment.slots.forEach(slot => {
+        const key = `${treatment.id}_${slot}`;
+        const record = l.adherence[key];
+        if (record) {
+          scheduledCount++;
+          if (record.status === 'taken') takenCount++;
+        }
+      });
+    }
+  });
+  const pct30 = scheduledCount > 0 ? Math.round((takenCount / scheduledCount) * 100) : 100;
+
+  const content = document.getElementById('tdModalContent');
+  const posologyDisplay = treatment.posologyValue
+    ? `${treatment.posologyValue} (${treatment.posologyUnit || 'quantité'})`
+    : (treatment.dosage || 'Non précisée');
+  const stockRow = treatment.stockAlertEnabled
+    ? `<div class="theme-text-muted">Stock restant : <span class="theme-text-heading font-semibold">${treatment.stockRemaining} ${treatment.posologyUnit || 'quantité'} (alerte ≤ ${treatment.stockThreshold})</span></div>`
+    : '';
+  const onsetRow = treatment.onsetRange
+    ? `<div class="theme-text-muted">Latence thérapeutique : <span class="theme-text-heading font-semibold">${treatment.onsetRange}</span></div>`
+    : '';
+  const optimalRow = treatment.optimalRange
+    ? `<div class="theme-text-muted">Plateau thérapeutique : <span class="theme-text-heading font-semibold">${treatment.optimalRange}</span></div>`
+    : '';
+
+  content.innerHTML = `
+    <div class="theme-inner p-3 theme-border space-y-1">
+      <div class="theme-text-muted">Format : <span class="theme-text-heading font-semibold">${treatment.form}</span></div>
+      <div class="theme-text-muted">Posologie : <span class="theme-text-heading font-semibold">${posologyDisplay}</span></div>
+      ${stockRow}
+      <div class="theme-text-muted">Créneaux / Horaires : <span class="theme-text-heading font-semibold">${treatment.slots.join(', ')}</span></div>
+      ${onsetRow}
+      ${optimalRow}
+    </div>
+    <div class="theme-inner p-3 theme-border space-y-1">
+      <div class="flex justify-between">
+        <span class="theme-text-muted">Observance récente :</span>
+        <span class="badge-status-optimal font-bold">${pct30}%</span>
+      </div>
+      <div class="text-[10px] theme-text-subtle">Calculé sur ${scheduledCount} prises programmées enregistrées</div>
+    </div>
+  `;
+
+  document.getElementById('btnDeleteTreatment').onclick = async () => {
+    if (confirm(`Supprimer définitivement ${treatment.name} de votre cure ?`)) {
+      await dbDelete('treatments', treatmentId);
+      closeTreatmentDetailModal();
+      refreshDashboard();
+    }
+  };
+
+  document.getElementById('treatmentDetailModal').classList.remove('hidden');
+}
+
+function closeTreatmentDetailModal() {
+  document.getElementById('treatmentDetailModal').classList.add('hidden');
+}
+
+async function openFactorDetailModal(factorId) {
+  const factor = await dbGet('factors', factorId);
+  if (!factor) return;
+
+  document.getElementById('fdModalTitle').innerText = factor.label;
+  const logs = await getProfileDailyLogs();
+
+  const last7Days = [];
+  const now = new Date(currentDate);
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(now);
+    d.setDate(now.getDate() - i);
+    const iso = d.toISOString().split('T')[0];
+    const log = logs.find(l => l.date === iso);
+    const val = log && log.evaluations && log.evaluations[factorId] !== undefined
+      ? log.evaluations[factorId]
+      : null;
+    last7Days.push({ date: iso, dayName: d.toLocaleDateString('fr-FR', { weekday: 'narrow' }), val });
+  }
+
+  const content = document.getElementById('fdModalContent');
+  const barsHtml = last7Days.map(item => {
+    const heightPct = item.val !== null ? Math.max(10, item.val * 10) : 5;
+    let barClass = 'theme-inner-alt';
+    if (item.val !== null) {
+      if (item.val >= 7) barClass = 'badge-box-optimal';
+      else if (item.val >= 5) barClass = 'badge-box-warning';
+      else barClass = 'badge-box-danger';
+    }
+    return `
+      <div class="flex-1 flex flex-col items-center">
+        <span class="text-[9px] theme-text-muted mb-1">${item.val !== null ? item.val : '-'}</span>
+        <div class="w-full theme-inner h-20 flex items-end p-0.5 theme-border">
+          <div class="w-full ${barClass} transition-all duration-300" style="height: ${heightPct}%;"></div>
+        </div>
+        <span class="text-[10px] theme-text-subtle mt-1 uppercase">${item.dayName}</span>
+      </div>
+    `;
+  }).join('');
+
+  content.innerHTML = `
+    <div class="text-xs theme-text-muted mb-2">Historique des 7 derniers jours :</div>
+    <div class="theme-inner p-3 theme-border flex items-end space-x-1.5 justify-between">
+      ${barsHtml}
+    </div>
+    <div class="text-[11px] theme-text-subtle text-center">Catégorie : <span class="capitalize theme-text-heading">${factor.category}</span></div>
+  `;
+
+  document.getElementById('factorDetailModal').classList.remove('hidden');
+}
+
+function closeFactorDetailModal() {
+  document.getElementById('factorDetailModal').classList.add('hidden');
+}
+
+// --- MODALE DIAGNOSTICS & LOGS ---
+function openDiagnosticsModal() {
+  refreshDiagnosticsView();
+  document.getElementById('diagnosticsModal').classList.remove('hidden');
+}
+
+function closeDiagnosticsModal() {
+  document.getElementById('diagnosticsModal').classList.add('hidden');
+}
+
+async function refreshDiagnosticsView() {
+  const netEl = document.getElementById('diagNetStatus');
+  const swEl = document.getElementById('diagSwStatus');
+  const dbEl = document.getElementById('diagDbStatus');
+  const logEl = document.getElementById('diagLogOutput');
+
+  const isOnline = navigator.onLine;
+  netEl.innerText = isOnline ? 'En ligne' : 'Hors-ligne';
+  netEl.className = `font-bold text-xs ${isOnline ? 'badge-status-optimal' : 'badge-status-warning'}`;
+
+  let swActive = false;
+  if ('serviceWorker' in navigator) {
+    const reg = await navigator.serviceWorker.getRegistration();
+    swActive = !!(reg && (reg.active || reg.installing || reg.waiting));
+  }
+  swEl.innerText = swActive ? 'Actif' : 'Inactif';
+  swEl.className = `font-bold text-xs ${swActive ? 'badge-status-optimal' : 'badge-status-warning'}`;
+
+  dbEl.innerText = dbInstance ? 'Connectée' : 'Erreur';
+  dbEl.className = `font-bold text-xs ${dbInstance ? 'badge-status-optimal' : 'badge-status-danger'}`;
+
+  logEl.textContent = window.AppLogger ? window.AppLogger.read() : 'Logger indisponible.';
+}
+
+function copyDiagnosticsLogs() {
+  const content = window.AppLogger ? window.AppLogger.read() : '';
+  navigator.clipboard.writeText(content).then(() => {
+    alert('Journal app.log copié dans le presse-papiers !');
+  });
+}

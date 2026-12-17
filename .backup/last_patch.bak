@@ -1,0 +1,691 @@
+PROJECT: k-derm-wellness 3
+FILE: ui.js
+<<<<<<< SEARCH
+let lastTriggeredReminderSlot = 'all';
+let lastTriggeredReminderLabel = 'Rappel de prise';
+const firedRemindersSession = new Set();
+
+const DEFAULT_SLOT_HOURS = {
+  matin: '08:00',
+  midi: '12:30',
+  soir: '19:30',
+  coucher: '22:30'
+};
+
+async function openScheduledReminderModal(slotId = 'all', slotLabel = 'Rappel de prise') {
+  try {
+    lastTriggeredReminderSlot = slotId;
+    lastTriggeredReminderLabel = slotLabel;
+
+    const todayIso = new Date().toISOString().split('T')[0];
+    if (currentDate !== todayIso) {
+      currentDate = todayIso;
+      syncNativeDatePicker();
+      renderDateBands();
+    }
+
+    const log = await getOrCreateDailyLog(currentDate);
+    const allTreatments = await getProfileTreatments();
+    const allFactors = await getProfileFactors();
+
+    document.getElementById('srModalTitle').innerText = slotLabel;
+
+    // Filtrer les compléments concernés par le créneau (ou afficher tous les créneaux du jour en mode simulation globale)
+    const reminderEntries = [];
+    allTreatments.forEach(t => {
+      const slots = t.slots || [];
+      if (slotId === 'all') {
+        slots.forEach(s => reminderEntries.push({ treatment: t, slot: s }));
+      } else if (slots.includes(slotId)) {
+        reminderEntries.push({ treatment: t, slot: slotId });
+      }
+    });
+
+    const countBadge = document.getElementById('srTreatmentsCountBadge');
+    if (countBadge) {
+      countBadge.innerText = `${reminderEntries.length} prise${reminderEntries.length > 1 ? 's' : ''}`;
+    }
+
+    const listEl = document.getElementById('srTreatmentsList');
+    listEl.innerHTML = '';
+
+    if (reminderEntries.length === 0) {
+      listEl.innerHTML = `<div class="theme-inner p-3 theme-border text-[11px] theme-text-subtle">Aucun complément programmé sur ce créneau.</div>`;
+    } else {
+      reminderEntries.forEach(({ treatment, slot }) => {
+        const key = `${treatment.id}_${slot}`;
+        const adRecord = log.adherence[key] || { status: 'pending', timestamp: null };
+        const isTaken = adRecord.status === 'taken';
+        const posologyText = treatment.posologyValue
+          ? `${treatment.posologyValue} ${treatment.posologyUnit || 'quantité'}`
+          : (treatment.dosage || '1 unité');
+
+        const card = document.createElement('div');
+        card.className = `p-3 rounded-lg flex items-center justify-between transition ${
+          isTaken ? 'badge-box-optimal' : 'theme-inner theme-border'
+        }`;
+        card.innerHTML = `
+          <div class="pr-2 flex-1">
+            <div class="text-xs font-bold theme-text-heading">${treatment.name}</div>
+            <div class="text-[11px] theme-text-main mt-0.5">
+              Posologie : <strong>${posologyText}</strong> • ${treatment.form}
+            </div>
+            <div class="text-[10px] theme-text-subtle mt-0.5">Créneau : ${slot}</div>
+          </div>
+          <button type="button" onclick="validateReminderDose('${key}', '${slotId}', '${slotLabel.replace(/'/g, "\\'")}')"
+                  class="touch-target px-3 py-1.5 rounded-lg ${isTaken ? 'theme-surface theme-border badge-status-optimal' : 'btn-primary'} text-xs font-bold shadow flex-shrink-0">
+            ${isTaken ? `✓ Pris${adRecord.timestamp ? ' à ' + adRecord.timestamp : ''}` : '✓ Valider la prise'}
+          </button>
+        `;
+        listEl.appendChild(card);
+      });
+    }
+
+    // Facteurs sélectionnés du profil (favoris en priorité, puis secondaires)
+    const factorsListEl = document.getElementById('srFactorsList');
+    factorsListEl.innerHTML = '';
+
+    const evaluableFactors = allFactors
+      .filter(f => f.category !== 'occasional')
+      .sort((a, b) => (a.category === 'favorite' ? -1 : 1) - (b.category === 'favorite' ? -1 : 1));
+
+    if (evaluableFactors.length === 0) {
+      factorsListEl.innerHTML = `<div class="theme-inner p-3 theme-border text-[11px] theme-text-subtle">Aucun facteur sélectionné pour ce profil.</div>`;
+    } else {
+      evaluableFactors.forEach(f => {
+        const val = log.evaluations[f.id] !== undefined ? log.evaluations[f.id] : (f.defaultValue ?? 5);
+        const favTag = f.category === 'favorite'
+          ? '<span class="text-[9px] px-1.5 py-0.5 rounded badge-box-optimal ml-1">Favori</span>'
+          : '';
+        const item = document.createElement('div');
+        item.className = 'theme-inner p-2.5 theme-border space-y-1.5';
+        item.innerHTML = `
+          <div class="flex justify-between items-center text-xs">
+            <span class="theme-text-heading font-medium">${f.label}${favTag}</span>
+            <span class="font-bold ${getStatusClassForScore(val)}" id="sr_val_${f.id}">${val}/10</span>
+          </div>
+          <input type="range" min="0" max="10" step="1" value="${val}" data-sr-factor="${f.id}"
+                 oninput="updateReminderFactorPreview('${f.id}', this.value)"
+                 class="w-full h-2 theme-surface rounded-lg appearance-none cursor-pointer theme-checkbox">
+        `;
+        factorsListEl.appendChild(item);
+      });
+    }
+
+    document.getElementById('scheduledReminderModal').classList.remove('hidden');
+  } catch (err) {
+    window.AppLogger?.error('ui.js::openScheduledReminderModal', 'Erreur ouverture écran de rappel', err);
+  }
+}
+
+function closeScheduledReminderModal() {
+  document.getElementById('scheduledReminderModal')?.classList.add('hidden');
+}
+
+function updateReminderFactorPreview(factorId, rawVal) {
+  const valNum = parseInt(rawVal, 10);
+  const label = document.getElementById(`sr_val_${factorId}`);
+  if (label) {
+    label.innerText = `${valNum}/10`;
+    label.className = `font-bold ${getStatusClassForScore(valNum)}`;
+  }
+}
+
+async function validateReminderDose(slotKey, modalSlotId, modalSlotLabel) {
+  const log = await getOrCreateDailyLog(currentDate);
+  const curRecord = log.adherence[slotKey] || { status: 'pending', timestamp: null };
+  const curStatus = curRecord.status;
+
+  const nextStatus = curStatus === 'taken' ? 'pending' : 'taken';
+  const now = new Date();
+  const nextTimestamp = nextStatus === 'taken'
+    ? `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+    : null;
+
+  const lastUnderscore = slotKey.lastIndexOf('_');
+  const treatmentId = lastUnderscore > -1 ? slotKey.substring(0, lastUnderscore) : slotKey;
+  await adjustTreatmentStockOnAdherence(treatmentId, curStatus, nextStatus);
+
+  log.adherence[slotKey] = { status: nextStatus, timestamp: nextTimestamp };
+  await dbPut('dailyLogs', log);
+
+  await refreshDashboard();
+  await openScheduledReminderModal(modalSlotId, modalSlotLabel);
+}
+
+async function validateScheduledReminderScreen() {
+  try {
+    const log = await getOrCreateDailyLog(currentDate);
+    const inputs = document.querySelectorAll('#srFactorsList input[data-sr-factor]');
+    inputs.forEach(input => {
+      const factorId = input.getAttribute('data-sr-factor');
+      const valNum = parseInt(input.value, 10);
+      if (factorId && !isNaN(valNum)) {
+        log.evaluations[factorId] = valNum;
+      }
+    });
+    await dbPut('dailyLogs', log);
+    window.AppLogger?.info('ui.js::validateScheduledReminderScreen', 'Prises et facteurs validés depuis le rappel', { date: currentDate });
+    closeScheduledReminderModal();
+    await refreshDashboard();
+  } catch (err) {
+    window.AppLogger?.error('ui.js::validateScheduledReminderScreen', 'Erreur validation rappel programmé', err);
+  }
+}
+
+async function sendNativePhoneNotification(title, body, slotId, slotLabel) {
+  if (!('Notification' in window) || Notification.permission !== 'granted') {
+    window.AppLogger?.warn('ui.js::sendNativePhoneNotification', 'Permission notification téléphone non accordée');
+    return;
+  }
+
+  const options = {
+    body,
+    icon: './icon.svg',
+    badge: './icon.svg',
+    tag: `kderm-reminder-${slotId}`,
+    renotify: true,
+    data: { slotId, slotLabel }
+  };
+
+  if ('serviceWorker' in navigator) {
+    const reg = await navigator.serviceWorker.getRegistration();
+    if (reg && reg.showNotification) {
+      await reg.showNotification(title, options);
+      return;
+    }
+  }
+
+  const notif = new Notification(title, options);
+  notif.onclick = () => {
+    window.focus();
+    openScheduledReminderModal(slotId, slotLabel);
+  };
+}
+
+async function triggerScheduledReminder(slotId, slotLabel) {
+  const treatments = await getProfileTreatments();
+  const matching = slotId === 'all'
+    ? treatments
+    : treatments.filter(t => (t.slots || []).includes(slotId));
+
+  if (matching.length === 0) return;
+
+  const title = `Suivi Bien-être • ${slotLabel}`;
+  const body = matching
+    .map(t => `${t.name} : ${t.posologyValue || 1} ${t.posologyUnit || 'quantité'}`)
+    .join(' | ');
+
+  window.AppLogger?.info('ui.js::triggerScheduledReminder', 'Notification téléphone déclenchée', { slotId, title, body });
+  await sendNativePhoneNotification(title, body, slotId, slotLabel);
+}
+
+function parseHHMMToMinutes(hhmmStr) {
+  if (!hhmmStr || typeof hhmmStr !== 'string' || !hhmmStr.includes(':')) return null;
+  const [hStr, mStr] = hhmmStr.split(':');
+  const h = parseInt(hStr, 10);
+  const m = parseInt(mStr, 10);
+  if (isNaN(h) || isNaN(m)) return null;
+  return h * 60 + m;
+}
+
+function isWithinTwoMinuteCatchupWindow(scheduledHHMM, nowMinutes) {
+  const targetMinutes = parseHHMMToMinutes(scheduledHHMM);
+  if (targetMinutes === null) return false;
+  const diff = nowMinutes - targetMinutes;
+  return diff >= 0 && diff <= 2;
+}
+
+function startScheduledReminderChecker() {
+  setInterval(async () => {
+    if (!activeProfileId || !dbInstance) return;
+    const now = new Date();
+    const todayIso = now.toISOString().split('T')[0];
+    const nowMinutes = now.getHours() * 60 + now.getMinutes();
+
+    const settings = (await dbGet('settings', 'app_settings')) || {};
+    const fallbackHours = {
+      matin: settings.timeSlots?.matin || DEFAULT_SLOT_HOURS.matin,
+      midi: settings.timeSlots?.midi || DEFAULT_SLOT_HOURS.midi,
+      soir: settings.timeSlots?.soir || DEFAULT_SLOT_HOURS.soir,
+      coucher: settings.timeSlots?.coucher || DEFAULT_SLOT_HOURS.coucher
+    };
+
+    const treatments = await getProfileTreatments();
+
+    const slotLabels = {
+      matin: 'Prise du Matin',
+      midi: 'Prise du Midi',
+      soir: 'Prise du Soir',
+      coucher: 'Prise du Coucher'
+    };
+
+    // 1. Créneaux standards avec fenêtre de rattrapage de 2 minutes
+    for (const slotId of ['matin', 'midi', 'soir', 'coucher']) {
+      const dueEntries = [];
+      treatments.forEach(t => {
+        if (!(t.slots || []).includes(slotId)) return;
+        const effectiveHour = t.slotHours?.[slotId] || fallbackHours[slotId];
+        if (isWithinTwoMinuteCatchupWindow(effectiveHour, nowMinutes)) {
+          const dedupKey = `${activeProfileId}_${todayIso}_${t.id}_${slotId}_${effectiveHour}`;
+          if (!firedRemindersSession.has(dedupKey)) {
+            firedRemindersSession.add(dedupKey);
+            dueEntries.push({ treatment: t, effectiveHour });
+          }
+        }
+      });
+
+      if (dueEntries.length > 0) {
+        const displayHour = dueEntries[0].effectiveHour;
+        const title = `Suivi Bien-être • ${slotLabels[slotId]} (${displayHour})`;
+        const body = dueEntries
+          .map(({ treatment }) => {
+            const blk = (treatment.intakeBlocks || []).find(b => b.slotKey === slotId);
+            const qty = blk?.posologyValue ?? treatment.posologyValue ?? 1;
+            const unit = blk?.posologyUnit || treatment.posologyUnit || 'quantité';
+            return `${treatment.name} : ${qty} ${unit}`;
+          })
+          .join(' | ');
+        await sendNativePhoneNotification(title, body, slotId, `${slotLabels[slotId]} (${displayHour})`);
+      }
+    }
+
+    // 2. Heures précises (HH:MM) enregistrées dans Traitements & Compléments avec rattrapage de 2 minutes
+    const dueExactByHour = {};
+    treatments.forEach(t => {
+      (t.slots || []).forEach(slotKey => {
+        if (['matin', 'midi', 'soir', 'coucher'].includes(slotKey)) return;
+        const effectiveHour = t.slotHours?.[slotKey] || slotKey;
+        if (isWithinTwoMinuteCatchupWindow(effectiveHour, nowMinutes)) {
+          const dedupExact = `${activeProfileId}_${todayIso}_${t.id}_exact_${effectiveHour}`;
+          if (!firedRemindersSession.has(dedupExact)) {
+            firedRemindersSession.add(dedupExact);
+            if (!dueExactByHour[effectiveHour]) dueExactByHour[effectiveHour] = [];
+            dueExactByHour[effectiveHour].push(t);
+          }
+        }
+      });
+    });
+
+    for (const [hourKey, matchedTreatments] of Object.entries(dueExactByHour)) {
+      const title = `Suivi Bien-être • Prise à ${hourKey}`;
+      const body = matchedTreatments
+        .map(t => {
+          const blk = (t.intakeBlocks || []).find(b => b.slotKey === hourKey || b.time === hourKey);
+          const qty = blk?.posologyValue ?? t.posologyValue ?? 1;
+          const unit = blk?.posologyUnit || t.posologyUnit || 'quantité';
+          return `${t.name} : ${qty} ${unit}`;
+        })
+        .join(' | ');
+      await sendNativePhoneNotification(title, body, hourKey, `Prise programmée à ${hourKey}`);
+    }
+  }, 15000);
+}
+=======
+let lastTriggeredReminderSlot = 'all';
+let lastTriggeredReminderLabel = 'Rappel de prise';
+const firedRemindersSession = new Set();
+
+let reminderFactorDrafts = {};
+let reminderDraftKey = null;
+
+const DEFAULT_SLOT_HOURS = {
+  matin: '08:00',
+  midi: '12:30',
+  soir: '19:30',
+  coucher: '22:30'
+};
+
+function resolveIntakeBlockForSlot(treatment, slotKey) {
+  const blocks = treatment.intakeBlocks || [];
+  return blocks.find(b => b.slotKey === slotKey || b.time === slotKey) || null;
+}
+
+function formatIntakeDose(treatment, slotKey) {
+  const blk = resolveIntakeBlockForSlot(treatment, slotKey);
+  const qty = blk?.posologyValue ?? treatment.posologyValue ?? 1;
+  const unit = blk?.posologyUnit || treatment.posologyUnit || 'quantité';
+  const time = blk?.time || treatment.slotHours?.[slotKey] || (String(slotKey).includes(':') ? slotKey : '');
+  return {
+    qty,
+    unit,
+    time,
+    form: blk?.form || treatment.form || ''
+  };
+}
+
+async function renderScheduledReminderDoses(slotId = 'all', slotLabel = 'Rappel de prise') {
+  const log = await getOrCreateDailyLog(currentDate);
+  const allTreatments = await getProfileTreatments();
+
+  const reminderEntries = [];
+  allTreatments.forEach(t => {
+    const slots = t.slots || [];
+    if (slotId === 'all') {
+      slots.forEach(s => reminderEntries.push({ treatment: t, slot: s }));
+    } else if (slots.includes(slotId)) {
+      reminderEntries.push({ treatment: t, slot: slotId });
+    }
+  });
+
+  const countBadge = document.getElementById('srTreatmentsCountBadge');
+  if (countBadge) {
+    countBadge.innerText = `${reminderEntries.length} prise${reminderEntries.length > 1 ? 's' : ''}`;
+  }
+
+  const listEl = document.getElementById('srTreatmentsList');
+  listEl.innerHTML = '';
+
+  if (reminderEntries.length === 0) {
+    listEl.innerHTML = `<div class="theme-inner p-3 theme-border text-[11px] theme-text-subtle">Aucun complément programmé sur ce créneau.</div>`;
+    return;
+  }
+
+  reminderEntries.forEach(({ treatment, slot }) => {
+    const key = `${treatment.id}_${slot}`;
+    const adRecord = log.adherence[key] || { status: 'pending', timestamp: null };
+    const isTaken = adRecord.status === 'taken';
+    const dose = formatIntakeDose(treatment, slot);
+    const scheduledTime = dose.time ? ` à ${dose.time}` : '';
+
+    const card = document.createElement('div');
+    card.className = `p-3 rounded-lg flex items-center justify-between transition ${
+      isTaken ? 'badge-box-optimal' : 'theme-inner theme-border'
+    }`;
+    card.innerHTML = `
+      <div class="pr-2 flex-1">
+        <div class="text-xs font-bold theme-text-heading">${treatment.name}</div>
+        <div class="text-[11px] theme-text-main mt-0.5">
+          Posologie : <strong>${dose.qty} ${dose.unit}</strong> • ${dose.form}
+        </div>
+        <div class="text-[10px] theme-text-subtle mt-0.5">Créneau : ${slot}${scheduledTime}</div>
+      </div>
+      <button type="button" onclick="validateReminderDose('${key}', '${slotId}', '${slotLabel.replace(/'/g, "\\'")}')"
+              class="touch-target px-3 py-1.5 rounded-lg ${isTaken ? 'theme-surface theme-border badge-status-optimal' : 'btn-primary'} text-xs font-bold shadow flex-shrink-0">
+        ${isTaken ? `✓ Pris${adRecord.timestamp ? ' à ' + adRecord.timestamp : ''}` : '✓ Valider la prise'}
+      </button>
+    `;
+    listEl.appendChild(card);
+  });
+}
+
+async function openScheduledReminderModal(slotId = 'all', slotLabel = 'Rappel de prise') {
+  try {
+    lastTriggeredReminderSlot = slotId;
+    lastTriggeredReminderLabel = slotLabel;
+
+    const todayIso = new Date().toISOString().split('T')[0];
+    if (currentDate !== todayIso) {
+      currentDate = todayIso;
+      syncNativeDatePicker();
+      renderDateBands();
+    }
+
+    const draftKey = `${currentDate}|${slotId}`;
+    if (reminderDraftKey !== draftKey) {
+      reminderFactorDrafts = {};
+      reminderDraftKey = draftKey;
+    }
+
+    const log = await getOrCreateDailyLog(currentDate);
+    const allFactors = await getProfileFactors();
+
+    document.getElementById('srModalTitle').innerText = slotLabel;
+
+    await renderScheduledReminderDoses(slotId, slotLabel);
+
+    // Facteurs sélectionnés du profil (favoris en priorité, puis secondaires)
+    const factorsListEl = document.getElementById('srFactorsList');
+    factorsListEl.innerHTML = '';
+
+    const evaluableFactors = allFactors
+      .filter(f => f.category !== 'occasional')
+      .sort((a, b) => (a.category === 'favorite' ? -1 : 1) - (b.category === 'favorite' ? -1 : 1));
+
+    if (evaluableFactors.length === 0) {
+      factorsListEl.innerHTML = `<div class="theme-inner p-3 theme-border text-[11px] theme-text-subtle">Aucun facteur sélectionné pour ce profil.</div>`;
+    } else {
+      evaluableFactors.forEach(f => {
+        const storedVal = log.evaluations ? log.evaluations[f.id] : undefined;
+        const draftVal = reminderFactorDrafts[f.id];
+        const hasValue = draftVal !== undefined || storedVal !== undefined;
+        const currentVal = draftVal !== undefined ? draftVal : storedVal;
+        const sliderVal = hasValue ? currentVal : 5;
+        const favTag = f.category === 'favorite'
+          ? '<span class="text-[9px] px-1.5 py-0.5 rounded badge-box-optimal ml-1">Favori</span>'
+          : '';
+        const valueLabel = hasValue
+          ? `${currentVal}/10`
+          : '<span class="text-[10px] font-normal theme-text-subtle">Non renseigné</span>';
+        const valueClass = hasValue
+          ? `font-bold ${getStatusClassForScore(currentVal)}`
+          : 'font-bold theme-text-subtle';
+        const item = document.createElement('div');
+        item.className = 'theme-inner p-2.5 theme-border space-y-1.5';
+        item.innerHTML = `
+          <div class="flex justify-between items-center text-xs">
+            <span class="theme-text-heading font-medium">${f.label}${favTag}</span>
+            <span class="${valueClass}" id="sr_val_${f.id}">${valueLabel}</span>
+          </div>
+          <input type="range" min="0" max="10" step="1" value="${sliderVal}" data-sr-factor="${f.id}"
+                 oninput="updateReminderFactorPreview('${f.id}', this.value)"
+                 class="w-full h-2 theme-surface rounded-lg appearance-none cursor-pointer theme-checkbox">
+        `;
+        factorsListEl.appendChild(item);
+      });
+    }
+
+    document.getElementById('scheduledReminderModal').classList.remove('hidden');
+  } catch (err) {
+    window.AppLogger?.error('ui.js::openScheduledReminderModal', 'Erreur ouverture écran de rappel', err);
+  }
+}
+
+function closeScheduledReminderModal() {
+  document.getElementById('scheduledReminderModal')?.classList.add('hidden');
+}
+
+function updateReminderFactorPreview(factorId, rawVal) {
+  const valNum = parseInt(rawVal, 10);
+  if (isNaN(valNum)) return;
+  reminderFactorDrafts[factorId] = valNum;
+  const label = document.getElementById(`sr_val_${factorId}`);
+  if (label) {
+    label.innerText = `${valNum}/10`;
+    label.className = `font-bold ${getStatusClassForScore(valNum)}`;
+  }
+}
+
+async function validateReminderDose(slotKey, modalSlotId, modalSlotLabel) {
+  const log = await getOrCreateDailyLog(currentDate);
+  const curRecord = log.adherence[slotKey] || { status: 'pending', timestamp: null };
+  const curStatus = curRecord.status;
+
+  const nextStatus = curStatus === 'taken' ? 'pending' : 'taken';
+  const now = new Date();
+  const nextTimestamp = nextStatus === 'taken'
+    ? `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+    : null;
+
+  const lastUnderscore = slotKey.lastIndexOf('_');
+  const treatmentId = lastUnderscore > -1 ? slotKey.substring(0, lastUnderscore) : slotKey;
+  await adjustTreatmentStockOnAdherence(treatmentId, curStatus, nextStatus);
+
+  log.adherence[slotKey] = { status: nextStatus, timestamp: nextTimestamp };
+  await dbPut('dailyLogs', log);
+
+  await refreshDashboard();
+  await renderScheduledReminderDoses(modalSlotId, modalSlotLabel);
+}
+
+async function validateScheduledReminderScreen() {
+  try {
+    const log = await getOrCreateDailyLog(currentDate);
+    if (!log.evaluations) log.evaluations = {};
+    Object.entries(reminderFactorDrafts).forEach(([factorId, valNum]) => {
+      if (factorId && !isNaN(valNum)) {
+        log.evaluations[factorId] = valNum;
+      }
+    });
+    await dbPut('dailyLogs', log);
+    reminderFactorDrafts = {};
+    reminderDraftKey = null;
+    window.AppLogger?.info('ui.js::validateScheduledReminderScreen', 'Prises et facteurs validés depuis le rappel', { date: currentDate });
+    closeScheduledReminderModal();
+    await refreshDashboard();
+  } catch (err) {
+    window.AppLogger?.error('ui.js::validateScheduledReminderScreen', 'Erreur validation rappel programmé', err);
+  }
+}
+
+async function sendNativePhoneNotification(title, body, slotId, slotLabel) {
+  if (!('Notification' in window) || Notification.permission !== 'granted') {
+    window.AppLogger?.warn('ui.js::sendNativePhoneNotification', 'Permission notification téléphone non accordée');
+    return;
+  }
+
+  const options = {
+    body,
+    icon: './icon.svg',
+    badge: './icon.svg',
+    tag: `kderm-reminder-${slotId}`,
+    renotify: true,
+    data: { slotId, slotLabel }
+  };
+
+  if ('serviceWorker' in navigator) {
+    const reg = await navigator.serviceWorker.getRegistration();
+    if (reg && reg.showNotification) {
+      await reg.showNotification(title, options);
+      return;
+    }
+  }
+
+  const notif = new Notification(title, options);
+  notif.onclick = () => {
+    window.focus();
+    openScheduledReminderModal(slotId, slotLabel);
+  };
+}
+
+async function triggerScheduledReminder(slotId, slotLabel) {
+  const treatments = await getProfileTreatments();
+
+  const entries = [];
+  treatments.forEach(t => {
+    (t.slots || []).forEach(slotKey => {
+      if (slotId === 'all' || slotKey === slotId) {
+        entries.push({ treatment: t, slot: slotKey });
+      }
+    });
+  });
+
+  if (entries.length === 0) return;
+
+  const title = `Suivi Bien-être • ${slotLabel}`;
+  const body = entries
+    .map(({ treatment, slot }) => {
+      const dose = formatIntakeDose(treatment, slot);
+      return `${treatment.name} : ${dose.qty} ${dose.unit}${dose.time ? ` (${dose.time})` : ''}`;
+    })
+    .join(' | ');
+
+  window.AppLogger?.info('ui.js::triggerScheduledReminder', 'Notification téléphone déclenchée', { slotId, title, body });
+  await sendNativePhoneNotification(title, body, slotId, slotLabel);
+}
+
+function parseHHMMToMinutes(hhmmStr) {
+  if (!hhmmStr || typeof hhmmStr !== 'string' || !hhmmStr.includes(':')) return null;
+  const [hStr, mStr] = hhmmStr.split(':');
+  const h = parseInt(hStr, 10);
+  const m = parseInt(mStr, 10);
+  if (isNaN(h) || isNaN(m)) return null;
+  return h * 60 + m;
+}
+
+function isWithinTwoMinuteCatchupWindow(scheduledHHMM, nowMinutes) {
+  const targetMinutes = parseHHMMToMinutes(scheduledHHMM);
+  if (targetMinutes === null) return false;
+  const diff = nowMinutes - targetMinutes;
+  return diff >= 0 && diff <= 2;
+}
+
+function startScheduledReminderChecker() {
+  setInterval(async () => {
+    if (!activeProfileId || !dbInstance) return;
+    const now = new Date();
+    const todayIso = now.toISOString().split('T')[0];
+    const nowMinutes = now.getHours() * 60 + now.getMinutes();
+
+    const settings = (await dbGet('settings', 'app_settings')) || {};
+    const fallbackHours = {
+      matin: settings.timeSlots?.matin || DEFAULT_SLOT_HOURS.matin,
+      midi: settings.timeSlots?.midi || DEFAULT_SLOT_HOURS.midi,
+      soir: settings.timeSlots?.soir || DEFAULT_SLOT_HOURS.soir,
+      coucher: settings.timeSlots?.coucher || DEFAULT_SLOT_HOURS.coucher
+    };
+
+    const treatments = await getProfileTreatments();
+
+    const slotLabels = {
+      matin: 'Prise du Matin',
+      midi: 'Prise du Midi',
+      soir: 'Prise du Soir',
+      coucher: 'Prise du Coucher'
+    };
+
+    // 1. Créneaux standards : une notification par heure programmée (HH:MM)
+    for (const slotId of ['matin', 'midi', 'soir', 'coucher']) {
+      const dueByHour = {};
+
+      treatments.forEach(t => {
+        if (!(t.slots || []).includes(slotId)) return;
+        const dose = formatIntakeDose(t, slotId);
+        const effectiveHour = dose.time || fallbackHours[slotId];
+        if (!isWithinTwoMinuteCatchupWindow(effectiveHour, nowMinutes)) return;
+
+        const dedupKey = `${activeProfileId}_${todayIso}_${t.id}_${slotId}_${effectiveHour}`;
+        if (firedRemindersSession.has(dedupKey)) return;
+        firedRemindersSession.add(dedupKey);
+
+        if (!dueByHour[effectiveHour]) dueByHour[effectiveHour] = [];
+        dueByHour[effectiveHour].push({ treatment: t, dose });
+      });
+
+      for (const [displayHour, entries] of Object.entries(dueByHour)) {
+        const title = `Suivi Bien-être • ${slotLabels[slotId]} (${displayHour})`;
+        const body = entries
+          .map(({ treatment, dose }) => `${treatment.name} : ${dose.qty} ${dose.unit}`)
+          .join(' | ');
+        await sendNativePhoneNotification(title, body, slotId, `${slotLabels[slotId]} (${displayHour})`);
+      }
+    }
+
+    // 2. Heures précises (HH:MM) enregistrées dans Traitements & Compléments avec rattrapage de 2 minutes
+    const dueExactByHour = {};
+    treatments.forEach(t => {
+      (t.slots || []).forEach(slotKey => {
+        if (['matin', 'midi', 'soir', 'coucher'].includes(slotKey)) return;
+        const dose = formatIntakeDose(t, slotKey);
+        const effectiveHour = dose.time || slotKey;
+        if (!isWithinTwoMinuteCatchupWindow(effectiveHour, nowMinutes)) return;
+
+        const dedupExact = `${activeProfileId}_${todayIso}_${t.id}_exact_${effectiveHour}`;
+        if (firedRemindersSession.has(dedupExact)) return;
+        firedRemindersSession.add(dedupExact);
+
+        if (!dueExactByHour[effectiveHour]) dueExactByHour[effectiveHour] = [];
+        dueExactByHour[effectiveHour].push({ treatment: t, dose });
+      });
+    });
+
+    for (const [hourKey, entries] of Object.entries(dueExactByHour)) {
+      const title = `Suivi Bien-être • Prise à ${hourKey}`;
+      const body = entries
+        .map(({ treatment, dose }) => `${treatment.name} : ${dose.qty} ${dose.unit}`)
+        .join(' | ');
+      await sendNativePhoneNotification(title, body, hourKey, `Prise programmée à ${hourKey}`);
+    }
+  }, 15000);
+}
+>>>>>>> REPLACE
