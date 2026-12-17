@@ -9,11 +9,11 @@ let wizardIntakeBlocks = [];
 let editingTreatmentTarget = null; // null | { context: 'wizard'|'manager', index?: number, id?: string }
 
 const DEFAULT_PROFILE_FACTORS = [
-  { id: 'f-1', label: 'Qualité du Sommeil', category: 'favorite', defaultValue: 7, colorIndex: 0 },
-  { id: 'f-2', label: 'Niveau d’Énergie', category: 'favorite', defaultValue: 6, colorIndex: 1 },
-  { id: 'f-3', label: 'Confort Digestif', category: 'secondary', defaultValue: 8, colorIndex: 2 },
-  { id: 'f-4', label: 'Clarté Mentale', category: 'secondary', defaultValue: 7, colorIndex: 3 },
-  { id: 'f-5', label: 'Trouble Digestif (Nausée/Ballonnement)', category: 'occasional', type: 'boolean', colorIndex: 4 }
+  { id: 'f-1', label: 'Qualité du Sommeil', category: 'favorite', defaultValue: 7, colorIndex: 0, evalType: 'score', weekMode: 'calendar', weekDays: [1, 2, 3, 4, 5, 6, 7], intervalDays: 1 },
+  { id: 'f-2', label: 'Niveau d’Énergie', category: 'favorite', defaultValue: 6, colorIndex: 1, evalType: 'score', weekMode: 'calendar', weekDays: [1, 2, 3, 4, 5, 6, 7], intervalDays: 1 },
+  { id: 'f-3', label: 'Confort Digestif', category: 'secondary', defaultValue: 8, colorIndex: 2, evalType: 'score', weekMode: 'calendar', weekDays: [1, 2, 3, 4, 5, 6, 7], intervalDays: 1 },
+  { id: 'f-4', label: 'Clarté Mentale', category: 'secondary', defaultValue: 7, colorIndex: 3, evalType: 'score', weekMode: 'calendar', weekDays: [1, 2, 3, 4, 5, 6, 7], intervalDays: 1 },
+  { id: 'f-5', label: 'Trouble Digestif (Nausée/Ballonnement)', category: 'occasional', type: 'boolean', colorIndex: 4, evalType: 'check', weekMode: 'calendar', weekDays: [1, 2, 3, 4, 5, 6, 7], intervalDays: 1 }
 ];
 
 async function getConfiguredDefaultSlotHours() {
@@ -53,13 +53,13 @@ function mountTreatmentEditorIn(targetMountId) {
 }
 
 const WEEK_DAY_LABELS = [
-  { iso: 1, short: 'Lundi' },
-  { iso: 2, short: 'Mardi' },
-  { iso: 3, short: 'Mercredi' },
-  { iso: 4, short: 'Jeudi' },
-  { iso: 5, short: 'Vendredi' },
-  { iso: 6, short: 'Samedi' },
-  { iso: 7, short: 'Dimanche' }
+  { iso: 1, short: 'lun.' },
+  { iso: 2, short: 'mar.' },
+  { iso: 3, short: 'mer.' },
+  { iso: 4, short: 'jeu.' },
+  { iso: 5, short: 'ven.' },
+  { iso: 6, short: 'sam.' },
+  { iso: 7, short: 'dim.' }
 ];
 
 const INTAKE_INTERVAL_OPTIONS = [
@@ -411,7 +411,7 @@ async function populateTreatmentEditorForm(treatment, targetMeta) {
   if (stockChk) stockChk.checked = stockEnabled;
   toggleWizardStockFields(stockEnabled);
   document.getElementById('wtStockInitial').value = stockEnabled && treatment.stockRemaining !== null ? treatment.stockRemaining : '';
-  wtStockThresholdManual = stockEnabled && treatment.stockThreshold != null;
+  wtStockThresholdManual = false;
   document.getElementById('wtStockThreshold').value = stockEnabled && treatment.stockThreshold != null ? treatment.stockThreshold : '';
   refreshAutoStockThreshold();
 
@@ -619,7 +619,11 @@ function addCustomFactorInWizard() {
     label,
     category,
     defaultValue: 6,
-    colorIndex: nextColorIndex
+    colorIndex: nextColorIndex,
+    evalType: category === 'occasional' ? 'check' : 'score',
+    weekMode: 'calendar',
+    weekDays: [1, 2, 3, 4, 5, 6, 7],
+    intervalDays: 1
   });
   labelInput.value = '';
   renderWizardFactorsList();
@@ -638,19 +642,55 @@ function renderWizardFactorsList() {
   wizardFactorsBuffer.forEach((f, idx) => {
     const colorIdx = typeof f.colorIndex === 'number' ? (f.colorIndex % 6) : (idx % 6);
     f.colorIndex = colorIdx;
+    const evalType = f.evalType === 'check' ? 'check' : (f.evalType === 'score' ? 'score' : (f.category === 'occasional' ? 'check' : 'score'));
+    const weekMode = f.weekMode === 'interval' ? 'interval' : 'calendar';
+    const weekDays = normalizeWeekDays(f.weekDays);
+    const intervalDays = parseInt(f.intervalDays, 10) || 1;
+
+    const weekControlsHtml = weekMode === 'interval'
+      ? `<select onchange="updateWizardFactorIntervalDays(${idx}, this.value)" class="w-full px-2 py-1 input-theme text-[10px]">
+          ${INTAKE_INTERVAL_OPTIONS.map(opt => `<option value="${opt.days}" ${intervalDays === opt.days ? 'selected' : ''}>${opt.label}</option>`).join('')}
+        </select>`
+      : `<div class="flex flex-wrap gap-1">
+          ${WEEK_DAY_LABELS.map(day => {
+            const isOn = weekDays.includes(day.iso);
+            return `<button type="button" onclick="toggleWizardFactorWeekDay(${idx}, ${day.iso})"
+                      class="px-2 py-0.5 rounded-lg text-[10px] font-semibold transition ${isOn ? 'btn-primary' : 'btn-secondary'}">${day.short}</button>`;
+          }).join('')}
+        </div>`;
+
     const row = document.createElement('div');
-    row.className = `flex items-center justify-between p-2 rounded-lg theme-inner theme-border factor-color-${colorIdx} text-xs space-x-2`;
+    row.className = `p-2 rounded-lg theme-inner theme-border factor-color-${colorIdx} text-xs space-y-1.5`;
     row.innerHTML = `
-      <div class="flex items-center space-x-2 flex-1">
-        <span class="w-2.5 h-2.5 rounded-full factor-dot-${colorIdx} flex-shrink-0"></span>
-        <span class="font-medium theme-text-heading">${f.label}</span>
+      <div class="flex items-center justify-between space-x-2">
+        <div class="flex items-center space-x-2 flex-1">
+          <span class="w-2.5 h-2.5 rounded-full factor-dot-${colorIdx} flex-shrink-0"></span>
+          <span class="font-medium theme-text-heading">${f.label}</span>
+        </div>
+        <select onchange="updateWizardFactorCategory(${idx}, this.value)" class="input-theme text-xs px-2 py-1">
+          <option value="favorite" ${f.category === 'favorite' ? 'selected' : ''}>Principal</option>
+          <option value="secondary" ${f.category === 'secondary' ? 'selected' : ''}>Secondaire</option>
+          <option value="occasional" ${f.category === 'occasional' ? 'selected' : ''}>Ponctuel</option>
+        </select>
+        <button type="button" onclick="removeWizardFactor(${idx})" title="Supprimer ce facteur" class="badge-status-danger px-2 py-1 font-bold">✕</button>
       </div>
-      <select onchange="updateWizardFactorCategory(${idx}, this.value)" class="input-theme text-xs px-2 py-1">
-        <option value="favorite" ${f.category === 'favorite' ? 'selected' : ''}>Principal</option>
-        <option value="secondary" ${f.category === 'secondary' ? 'selected' : ''}>Secondaire</option>
-        <option value="occasional" ${f.category === 'occasional' ? 'selected' : ''}>Ponctuel</option>
-      </select>
-      <button type="button" onclick="removeWizardFactor(${idx})" title="Supprimer ce facteur" class="badge-status-danger px-2 py-1 font-bold">✕</button>
+      <div class="flex items-center justify-between space-x-2">
+        <span class="text-[10px] theme-text-muted">Type d'évaluation</span>
+        <select onchange="updateWizardFactorEvalType(${idx}, this.value)" class="input-theme text-[10px] px-1.5 py-0.5">
+          <option value="score" ${evalType === 'score' ? 'selected' : ''}>Noter</option>
+          <option value="check" ${evalType === 'check' ? 'selected' : ''}>Cocher</option>
+        </select>
+      </div>
+      <div class="space-y-1">
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] theme-text-muted">Type de semaine</span>
+          <button type="button" onclick="toggleWizardFactorWeekMode(${idx})" class="px-1 py-0.5 rounded-full theme-inner theme-border flex items-center space-x-1 text-[10px] font-semibold transition">
+            <span class="px-2 py-0.5 rounded-full ${weekMode === 'calendar' ? 'btn-primary' : 'theme-text-subtle'}">Calendrier</span>
+            <span class="px-2 py-0.5 rounded-full ${weekMode === 'interval' ? 'btn-primary' : 'theme-text-subtle'}">Intervalle</span>
+          </button>
+        </div>
+        ${weekControlsHtml}
+      </div>
     `;
     container.appendChild(row);
   });
@@ -661,6 +701,39 @@ function updateWizardFactorCategory(index, cat) {
     wizardFactorsBuffer[index].category = cat;
     renderWizardFactorsList();
   }
+}
+
+function updateWizardFactorEvalType(index, evalType) {
+  if (!wizardFactorsBuffer[index]) return;
+  wizardFactorsBuffer[index].evalType = evalType === 'check' ? 'check' : 'score';
+  renderWizardFactorsList();
+}
+
+function toggleWizardFactorWeekMode(index) {
+  const f = wizardFactorsBuffer[index];
+  if (!f) return;
+  f.weekMode = f.weekMode === 'interval' ? 'calendar' : 'interval';
+  f.weekDays = normalizeWeekDays(f.weekDays);
+  f.intervalDays = parseInt(f.intervalDays, 10) || 1;
+  renderWizardFactorsList();
+}
+
+function toggleWizardFactorWeekDay(index, isoDay) {
+  const f = wizardFactorsBuffer[index];
+  if (!f) return;
+  const day = parseInt(isoDay, 10);
+  if (isNaN(day)) return;
+  const current = normalizeWeekDays(f.weekDays);
+  const next = current.includes(day) ? current.filter(d => d !== day) : [...current, day];
+  f.weekDays = normalizeWeekDays(next.length > 0 ? next : [day]);
+  f.weekMode = 'calendar';
+  renderWizardFactorsList();
+}
+
+function updateWizardFactorIntervalDays(index, value) {
+  if (!wizardFactorsBuffer[index]) return;
+  wizardFactorsBuffer[index].intervalDays = parseInt(value, 10) || 1;
+  renderWizardFactorsList();
 }
 
 
