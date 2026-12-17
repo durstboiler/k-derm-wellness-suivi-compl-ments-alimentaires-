@@ -769,7 +769,31 @@ let lastTriggeredReminderLabel = 'Rappel de prise';
 const firedRemindersSession = new Set();
 
 let reminderFactorDrafts = {};
+let reminderCheckDrafts = {};
 let reminderDraftKey = null;
+
+const FACTOR_WEEK_DAYS = [
+  { iso: 1, label: 'Lundi' },
+  { iso: 2, label: 'Mardi' },
+  { iso: 3, label: 'Mercredi' },
+  { iso: 4, label: 'Jeudi' },
+  { iso: 5, label: 'Vendredi' },
+  { iso: 6, label: 'Samedi' },
+  { iso: 7, label: 'Dimanche' }
+];
+
+const FACTOR_INTERVAL_OPTIONS = [
+  { days: 1, label: 'Tous les jours' },
+  { days: 2, label: 'Tous les 2 jours' },
+  { days: 3, label: 'Tous les 3 jours' },
+  { days: 4, label: 'Tous les 4 jours' },
+  { days: 5, label: 'Tous les 5 jours' },
+  { days: 6, label: 'Tous les 6 jours' },
+  { days: 7, label: '1 fois par semaine' },
+  { days: 14, label: 'Toutes les 2 semaines' },
+  { days: 21, label: 'Toutes les 3 semaines' },
+  { days: 30, label: 'Tous les mois' }
+];
 
 const DEFAULT_SLOT_HOURS = {
   matin: '08:00',
@@ -851,6 +875,207 @@ async function renderScheduledReminderDoses(slotId = 'all', slotLabel = 'Rappel 
   });
 }
 
+function switchScheduledReminderTab(tabName) {
+  const isEval = tabName === 'eval';
+
+  document.getElementById('srTabDoses')?.classList.toggle('hidden', isEval);
+  document.getElementById('srTabEval')?.classList.toggle('hidden', !isEval);
+
+  const btnDoses = document.getElementById('srTabBtnDoses');
+  const btnEval = document.getElementById('srTabBtnEval');
+  if (btnDoses) btnDoses.className = `px-3 py-1.5 rounded-lg text-xs font-semibold ${isEval ? 'btn-secondary' : 'btn-primary'}`;
+  if (btnEval) btnEval.className = `px-3 py-1.5 rounded-lg text-xs font-semibold ${isEval ? 'btn-primary' : 'btn-secondary'}`;
+
+  document.getElementById('srBtnNext')?.classList.toggle('hidden', isEval);
+  document.getElementById('srBtnBack')?.classList.toggle('hidden', !isEval);
+  document.getElementById('srBtnValidate')?.classList.toggle('hidden', !isEval);
+}
+
+function toggleReminderFactorSection(section) {
+  const isSecondary = section !== 'occasional';
+  const listEl = document.getElementById(isSecondary ? 'srFactorsSecondaryList' : 'srFactorsOccasionalList');
+  const arrowEl = document.getElementById(isSecondary ? 'srArrowSecondary' : 'srArrowOccasional');
+  if (!listEl) return;
+  const willOpen = listEl.classList.contains('hidden');
+  listEl.classList.toggle('hidden', !willOpen);
+  if (arrowEl) arrowEl.innerText = willOpen ? '▾' : '▸';
+}
+
+function getReminderFactorEvalType(f) {
+  if (f.evalType === 'check') return 'check';
+  if (f.evalType === 'score') return 'score';
+  return f.category === 'occasional' ? 'check' : 'score';
+}
+
+function buildReminderWeekControls(f) {
+  const weekMode = f.weekMode === 'interval' ? 'interval' : 'calendar';
+  const weekDays = normalizeWeekDays(f.weekDays);
+  const intervalDays = parseInt(f.intervalDays, 10) || 1;
+
+  const daysHtml = `
+    <div class="flex flex-wrap gap-1">
+      ${FACTOR_WEEK_DAYS.map(day => {
+        const isOn = weekDays.includes(day.iso);
+        return `<button type="button" onclick="toggleReminderFactorWeekDay('${f.id}', ${day.iso})"
+                  class="px-2 py-0.5 rounded-lg text-[10px] font-semibold transition ${isOn ? 'btn-primary' : 'btn-secondary'}">${day.label}</button>`;
+      }).join('')}
+    </div>
+  `;
+
+  const intervalHtml = `
+    <select onchange="setReminderFactorIntervalDays('${f.id}', this.value)" class="w-full px-2 py-1 input-theme text-[10px]">
+      ${FACTOR_INTERVAL_OPTIONS.map(opt => `<option value="${opt.days}" ${intervalDays === opt.days ? 'selected' : ''}>${opt.label}</option>`).join('')}
+    </select>
+  `;
+
+  return `
+    <div class="space-y-1">
+      <div class="flex items-center justify-between">
+        <span class="text-[10px] theme-text-muted">Type de semaine</span>
+        <button type="button" onclick="toggleReminderFactorWeekMode('${f.id}')"
+                class="px-1 py-0.5 rounded-full theme-inner theme-border flex items-center space-x-1 text-[10px] font-semibold transition">
+          <span class="px-2 py-0.5 rounded-full ${weekMode === 'calendar' ? 'btn-primary' : 'theme-text-subtle'}">Calendrier</span>
+          <span class="px-2 py-0.5 rounded-full ${weekMode === 'interval' ? 'btn-primary' : 'theme-text-subtle'}">Intervalle</span>
+        </button>
+      </div>
+      ${weekMode === 'interval' ? intervalHtml : daysHtml}
+    </div>
+  `;
+}
+
+function buildReminderFactorCard(f, log) {
+  const evalType = getReminderFactorEvalType(f);
+  const favTag = f.category === 'favorite'
+    ? '<span class="text-[9px] px-1.5 py-0.5 rounded badge-box-optimal ml-1">Favori</span>'
+    : '';
+
+  let evaluationHtml = '';
+  if (evalType === 'check') {
+    const stored = log.occasional ? !!log.occasional[f.id] : false;
+    const draft = reminderCheckDrafts[f.id];
+    const checked = draft !== undefined ? !!draft : stored;
+    evaluationHtml = `
+      <label class="flex items-center justify-between text-xs">
+        <span class="text-[10px] theme-text-subtle">Évaluation (cocher si présent)</span>
+        <input type="checkbox" ${checked ? 'checked' : ''} onchange="onReminderCheckToggle('${f.id}', this.checked)" class="theme-checkbox">
+      </label>
+    `;
+  } else {
+    const storedVal = log.evaluations ? log.evaluations[f.id] : undefined;
+    const draftVal = reminderFactorDrafts[f.id];
+    const hasValue = draftVal !== undefined || storedVal !== undefined;
+    const currentVal = draftVal !== undefined ? draftVal : storedVal;
+    const sliderVal = hasValue ? currentVal : 5;
+    const valueLabel = hasValue
+      ? `${currentVal}/10`
+      : '<span class="text-[10px] font-normal theme-text-subtle">Non renseigné</span>';
+    const valueClass = hasValue
+      ? `font-bold ${getStatusClassForScore(currentVal)}`
+      : 'font-bold theme-text-subtle';
+    evaluationHtml = `
+      <div class="flex justify-between items-center text-xs">
+        <span class="text-[10px] theme-text-subtle">Évaluation</span>
+        <span class="${valueClass}" id="sr_val_${f.id}">${valueLabel}</span>
+      </div>
+      <input type="range" min="0" max="10" step="1" value="${sliderVal}" data-sr-factor="${f.id}"
+             oninput="updateReminderFactorPreview('${f.id}', this.value)"
+             class="w-full h-2 theme-surface rounded-lg appearance-none cursor-pointer theme-checkbox">
+    `;
+  }
+
+  const item = document.createElement('div');
+  item.className = 'theme-inner p-2.5 theme-border space-y-1.5';
+  item.innerHTML = `
+    <div class="flex justify-between items-center text-xs space-x-2">
+      <span class="theme-text-heading font-medium">${f.label}${favTag}</span>
+      <select onchange="setReminderFactorEvalType('${f.id}', this.value)" class="input-theme px-1.5 py-0.5 text-[10px]">
+        <option value="score" ${evalType === 'score' ? 'selected' : ''}>Noter</option>
+        <option value="check" ${evalType === 'check' ? 'selected' : ''}>Cocher</option>
+      </select>
+    </div>
+    ${buildReminderWeekControls(f)}
+    ${evaluationHtml}
+  `;
+  return item;
+}
+
+function renderReminderFactors(allFactors, log) {
+  const favEl = document.getElementById('srFactorsFavoriteList');
+  const secEl = document.getElementById('srFactorsSecondaryList');
+  const occEl = document.getElementById('srFactorsOccasionalList');
+  if (!favEl || !secEl || !occEl) return;
+
+  favEl.innerHTML = '';
+  secEl.innerHTML = '';
+  occEl.innerHTML = '';
+
+  sortWellbeingFactors(allFactors).forEach(f => {
+    const card = buildReminderFactorCard(f, log);
+    if (f.category === 'favorite') favEl.appendChild(card);
+    else if (f.category === 'occasional') occEl.appendChild(card);
+    else secEl.appendChild(card);
+  });
+
+  if (favEl.children.length === 0) {
+    favEl.innerHTML = `<div class="theme-inner p-3 theme-border text-[11px] theme-text-subtle">Aucun facteur principal.</div>`;
+  }
+  if (secEl.children.length === 0) {
+    secEl.innerHTML = `<div class="theme-inner p-3 theme-border text-[11px] theme-text-subtle">Aucun facteur secondaire.</div>`;
+  }
+  if (occEl.children.length === 0) {
+    occEl.innerHTML = `<div class="theme-inner p-3 theme-border text-[11px] theme-text-subtle">Aucun facteur ponctuel.</div>`;
+  }
+}
+
+function onReminderCheckToggle(factorId, checked) {
+  reminderCheckDrafts[factorId] = !!checked;
+}
+
+async function refreshReminderFactorsView() {
+  const log = await getOrCreateDailyLog(currentDate);
+  const allFactors = await getProfileFactors();
+  renderReminderFactors(allFactors, log);
+}
+
+async function setReminderFactorEvalType(factorId, evalType) {
+  const factor = await dbGet('factors', factorId);
+  if (!factor) return;
+  factor.evalType = evalType === 'check' ? 'check' : 'score';
+  await dbPut('factors', factor);
+  await refreshReminderFactorsView();
+}
+
+async function toggleReminderFactorWeekMode(factorId) {
+  const factor = await dbGet('factors', factorId);
+  if (!factor) return;
+  factor.weekMode = factor.weekMode === 'interval' ? 'calendar' : 'interval';
+  factor.weekDays = normalizeWeekDays(factor.weekDays);
+  factor.intervalDays = parseInt(factor.intervalDays, 10) || 1;
+  await dbPut('factors', factor);
+  await refreshReminderFactorsView();
+}
+
+async function toggleReminderFactorWeekDay(factorId, isoDay) {
+  const factor = await dbGet('factors', factorId);
+  if (!factor) return;
+  const day = parseInt(isoDay, 10);
+  if (isNaN(day)) return;
+  const current = normalizeWeekDays(factor.weekDays);
+  const next = current.includes(day) ? current.filter(d => d !== day) : [...current, day];
+  factor.weekDays = normalizeWeekDays(next.length > 0 ? next : [day]);
+  factor.weekMode = 'calendar';
+  await dbPut('factors', factor);
+  await refreshReminderFactorsView();
+}
+
+async function setReminderFactorIntervalDays(factorId, value) {
+  const factor = await dbGet('factors', factorId);
+  if (!factor) return;
+  factor.intervalDays = parseInt(value, 10) || 1;
+  await dbPut('factors', factor);
+  await refreshReminderFactorsView();
+}
+
 async function openScheduledReminderModal(slotId = 'all', slotLabel = 'Rappel de prise') {
   try {
     lastTriggeredReminderSlot = slotId;
@@ -866,6 +1091,7 @@ async function openScheduledReminderModal(slotId = 'all', slotLabel = 'Rappel de
     const draftKey = `${currentDate}|${slotId}`;
     if (reminderDraftKey !== draftKey) {
       reminderFactorDrafts = {};
+      reminderCheckDrafts = {};
       reminderDraftKey = draftKey;
     }
 
@@ -875,48 +1101,16 @@ async function openScheduledReminderModal(slotId = 'all', slotLabel = 'Rappel de
     document.getElementById('srModalTitle').innerText = slotLabel;
 
     await renderScheduledReminderDoses(slotId, slotLabel);
+    renderReminderFactors(allFactors, log);
 
-    // Facteurs sélectionnés du profil (favoris en priorité, puis secondaires)
-    const factorsListEl = document.getElementById('srFactorsList');
-    factorsListEl.innerHTML = '';
+    document.getElementById('srFactorsSecondaryList')?.classList.add('hidden');
+    document.getElementById('srFactorsOccasionalList')?.classList.add('hidden');
+    const aSec = document.getElementById('srArrowSecondary');
+    const aOcc = document.getElementById('srArrowOccasional');
+    if (aSec) aSec.innerText = '▸';
+    if (aOcc) aOcc.innerText = '▸';
 
-    const evaluableFactors = allFactors
-      .filter(f => f.category !== 'occasional')
-      .sort((a, b) => (a.category === 'favorite' ? -1 : 1) - (b.category === 'favorite' ? -1 : 1));
-
-    if (evaluableFactors.length === 0) {
-      factorsListEl.innerHTML = `<div class="theme-inner p-3 theme-border text-[11px] theme-text-subtle">Aucun facteur sélectionné pour ce profil.</div>`;
-    } else {
-      evaluableFactors.forEach(f => {
-        const storedVal = log.evaluations ? log.evaluations[f.id] : undefined;
-        const draftVal = reminderFactorDrafts[f.id];
-        const hasValue = draftVal !== undefined || storedVal !== undefined;
-        const currentVal = draftVal !== undefined ? draftVal : storedVal;
-        const sliderVal = hasValue ? currentVal : 5;
-        const favTag = f.category === 'favorite'
-          ? '<span class="text-[9px] px-1.5 py-0.5 rounded badge-box-optimal ml-1">Favori</span>'
-          : '';
-        const valueLabel = hasValue
-          ? `${currentVal}/10`
-          : '<span class="text-[10px] font-normal theme-text-subtle">Non renseigné</span>';
-        const valueClass = hasValue
-          ? `font-bold ${getStatusClassForScore(currentVal)}`
-          : 'font-bold theme-text-subtle';
-        const item = document.createElement('div');
-        item.className = 'theme-inner p-2.5 theme-border space-y-1.5';
-        item.innerHTML = `
-          <div class="flex justify-between items-center text-xs">
-            <span class="theme-text-heading font-medium">${f.label}${favTag}</span>
-            <span class="${valueClass}" id="sr_val_${f.id}">${valueLabel}</span>
-          </div>
-          <input type="range" min="0" max="10" step="1" value="${sliderVal}" data-sr-factor="${f.id}"
-                 oninput="updateReminderFactorPreview('${f.id}', this.value)"
-                 class="w-full h-2 theme-surface rounded-lg appearance-none cursor-pointer theme-checkbox">
-        `;
-        factorsListEl.appendChild(item);
-      });
-    }
-
+    switchScheduledReminderTab('doses');
     document.getElementById('scheduledReminderModal').classList.remove('hidden');
   } catch (err) {
     window.AppLogger?.error('ui.js::openScheduledReminderModal', 'Erreur ouverture écran de rappel', err);
@@ -964,13 +1158,20 @@ async function validateScheduledReminderScreen() {
   try {
     const log = await getOrCreateDailyLog(currentDate);
     if (!log.evaluations) log.evaluations = {};
+    if (!log.occasional) log.occasional = {};
     Object.entries(reminderFactorDrafts).forEach(([factorId, valNum]) => {
       if (factorId && !isNaN(valNum)) {
         log.evaluations[factorId] = valNum;
       }
     });
+    Object.entries(reminderCheckDrafts).forEach(([factorId, checked]) => {
+      if (factorId) {
+        log.occasional[factorId] = !!checked;
+      }
+    });
     await dbPut('dailyLogs', log);
     reminderFactorDrafts = {};
+    reminderCheckDrafts = {};
     reminderDraftKey = null;
     window.AppLogger?.info('ui.js::validateScheduledReminderScreen', 'Prises et facteurs validés depuis le rappel', { date: currentDate });
     closeScheduledReminderModal();
