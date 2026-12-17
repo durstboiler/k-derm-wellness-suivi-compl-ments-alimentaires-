@@ -53,13 +53,13 @@ function mountTreatmentEditorIn(targetMountId) {
 }
 
 const WEEK_DAY_LABELS = [
-  { iso: 1, short: 'Lun.' },
-  { iso: 2, short: 'Mar.' },
-  { iso: 3, short: 'Mer.' },
-  { iso: 4, short: 'Jeu.' },
-  { iso: 5, short: 'Ven.' },
-  { iso: 6, short: 'Sam.' },
-  { iso: 7, short: 'Dim.' }
+  { iso: 1, short: 'Lundi' },
+  { iso: 2, short: 'Mardi' },
+  { iso: 3, short: 'Mercredi' },
+  { iso: 4, short: 'Jeudi' },
+  { iso: 5, short: 'Vendredi' },
+  { iso: 6, short: 'Samedi' },
+  { iso: 7, short: 'Dimanche' }
 ];
 
 const INTAKE_INTERVAL_OPTIONS = [
@@ -147,11 +147,11 @@ function toggleWizardTherapeuticFields(enabled) {
 function buildWeekCalendarHtml(blk, idx) {
   const selected = normalizeWeekDays(blk.weekDays);
   return `
-    <div class="grid grid-cols-7 gap-1">
+    <div class="flex flex-wrap gap-1">
       ${WEEK_DAY_LABELS.map(day => {
         const isOn = selected.includes(day.iso);
         return `<button type="button" onclick="toggleIntakeBlockWeekDay(${idx}, ${day.iso})"
-                  class="py-1.5 rounded-lg text-[10px] font-semibold transition ${isOn ? 'btn-primary' : 'btn-secondary'}">${day.short}</button>`;
+                  class="px-2 py-1 rounded-lg text-[10px] font-semibold transition ${isOn ? 'btn-primary' : 'btn-secondary'}">${day.short}</button>`;
       }).join('')}
     </div>
   `;
@@ -166,10 +166,10 @@ function buildIntervalSelectHtml(blk, idx) {
   `;
 }
 
-function onIntakeBlockWeekModeChange(index, mode) {
+function toggleIntakeBlockWeekMode(index) {
   const blk = wizardIntakeBlocks[index];
   if (!blk) return;
-  blk.weekMode = mode === 'interval' ? 'interval' : 'calendar';
+  blk.weekMode = blk.weekMode === 'interval' ? 'calendar' : 'interval';
   blk.weekDays = normalizeWeekDays(blk.weekDays);
   blk.intervalDays = parseInt(blk.intervalDays, 10) || 1;
   renderIntakeBlocks();
@@ -231,12 +231,11 @@ function renderIntakeBlocks() {
       <div class="space-y-1.5">
         <div class="flex items-center justify-between">
           <span class="text-[10px] theme-text-muted">Type de semaine</span>
-          <div class="flex space-x-1">
-            <button type="button" onclick="onIntakeBlockWeekModeChange(${idx}, 'calendar')"
-                    class="px-2.5 py-1 rounded-lg text-[10px] font-semibold transition ${weekMode === 'calendar' ? 'btn-primary' : 'btn-secondary'}">Calendrier</button>
-            <button type="button" onclick="onIntakeBlockWeekModeChange(${idx}, 'interval')"
-                    class="px-2.5 py-1 rounded-lg text-[10px] font-semibold transition ${weekMode === 'interval' ? 'btn-primary' : 'btn-secondary'}">Intervalle</button>
-          </div>
+          <button type="button" onclick="toggleIntakeBlockWeekMode(${idx})"
+                  class="px-1 py-0.5 rounded-full theme-inner theme-border flex items-center space-x-1 text-[10px] font-semibold transition">
+            <span class="px-2 py-0.5 rounded-full ${weekMode === 'calendar' ? 'btn-primary' : 'theme-text-subtle'}">Calendrier</span>
+            <span class="px-2 py-0.5 rounded-full ${weekMode === 'interval' ? 'btn-primary' : 'theme-text-subtle'}">Intervalle</span>
+          </button>
         </div>
         ${weekMode === 'interval' ? buildIntervalSelectHtml(blk, idx) : buildWeekCalendarHtml(blk, idx)}
       </div>
