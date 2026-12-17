@@ -359,11 +359,9 @@ function getStatusClassForScore(val) {
 
 async function renderEvaluationFactors(dailyLog, allFactors) {
   const fav = document.getElementById('favoriteFactorsList');
-  const sec = document.getElementById('secondaryFactorsList');
   const occ = document.getElementById('occasionalFactorsList');
 
   fav.innerHTML = '';
-  sec.innerHTML = '';
   occ.innerHTML = '';
 
   let sum = 0;
@@ -415,8 +413,7 @@ async function renderEvaluationFactors(dailyLog, allFactors) {
       </div>
     `;
 
-    if (factor.category === 'favorite') fav.appendChild(el);
-    else sec.appendChild(el);
+    fav.appendChild(el);
   });
 
   const avgScoreEl = document.getElementById('dailyAvgScore');
@@ -869,9 +866,8 @@ function switchScheduledReminderTab(tabName) {
 }
 
 function toggleReminderFactorSection(section) {
-  const isSecondary = section !== 'occasional';
-  const listEl = document.getElementById(isSecondary ? 'srFactorsSecondaryList' : 'srFactorsOccasionalList');
-  const arrowEl = document.getElementById(isSecondary ? 'srArrowSecondary' : 'srArrowOccasional');
+  const listEl = document.getElementById('srFactorsOccasionalList');
+  const arrowEl = document.getElementById('srArrowOccasional');
   if (!listEl) return;
   const willOpen = listEl.classList.contains('hidden');
   listEl.classList.toggle('hidden', !willOpen);
@@ -887,7 +883,7 @@ function getReminderFactorEvalType(f) {
 function buildReminderFactorCard(f, log) {
   const evalType = getReminderFactorEvalType(f);
   const favTag = f.category === 'favorite'
-    ? '<span class="text-[9px] px-1.5 py-0.5 rounded badge-box-optimal ml-1">Favori</span>'
+    ? '<span class="text-[9px] px-1.5 py-0.5 rounded badge-box-optimal ml-1">Journalier</span>'
     : '';
 
   let evaluationHtml = '';
@@ -937,26 +933,20 @@ function buildReminderFactorCard(f, log) {
 
 function renderReminderFactors(allFactors, log) {
   const favEl = document.getElementById('srFactorsFavoriteList');
-  const secEl = document.getElementById('srFactorsSecondaryList');
   const occEl = document.getElementById('srFactorsOccasionalList');
-  if (!favEl || !secEl || !occEl) return;
+  if (!favEl || !occEl) return;
 
   favEl.innerHTML = '';
-  secEl.innerHTML = '';
   occEl.innerHTML = '';
 
   sortWellbeingFactors(allFactors).forEach(f => {
     const card = buildReminderFactorCard(f, log);
-    if (f.category === 'favorite') favEl.appendChild(card);
-    else if (f.category === 'occasional') occEl.appendChild(card);
-    else secEl.appendChild(card);
+    if (f.category === 'occasional') occEl.appendChild(card);
+    else favEl.appendChild(card);
   });
 
   if (favEl.children.length === 0) {
-    favEl.innerHTML = `<div class="theme-inner p-3 theme-border text-[11px] theme-text-subtle">Aucun facteur principal.</div>`;
-  }
-  if (secEl.children.length === 0) {
-    secEl.innerHTML = `<div class="theme-inner p-3 theme-border text-[11px] theme-text-subtle">Aucun facteur secondaire.</div>`;
+    favEl.innerHTML = `<div class="theme-inner p-3 theme-border text-[11px] theme-text-subtle">Aucun facteur journalier.</div>`;
   }
   if (occEl.children.length === 0) {
     occEl.innerHTML = `<div class="theme-inner p-3 theme-border text-[11px] theme-text-subtle">Aucun facteur ponctuel.</div>`;
@@ -994,11 +984,8 @@ async function openScheduledReminderModal(slotId = 'all', slotLabel = 'Rappel de
     await renderScheduledReminderDoses(slotId, slotLabel);
     renderReminderFactors(allFactors, log);
 
-    document.getElementById('srFactorsSecondaryList')?.classList.add('hidden');
     document.getElementById('srFactorsOccasionalList')?.classList.add('hidden');
-    const aSec = document.getElementById('srArrowSecondary');
     const aOcc = document.getElementById('srArrowOccasional');
-    if (aSec) aSec.innerText = '▸';
     if (aOcc) aOcc.innerText = '▸';
 
     switchScheduledReminderTab('doses');

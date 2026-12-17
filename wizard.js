@@ -11,8 +11,6 @@ let editingTreatmentTarget = null; // null | { context: 'wizard'|'manager', inde
 const DEFAULT_PROFILE_FACTORS = [
   { id: 'f-1', label: 'Qualité du Sommeil', category: 'favorite', defaultValue: 7, colorIndex: 0, evalType: 'score', weekMode: 'calendar', weekDays: [1, 2, 3, 4, 5, 6, 7], intervalDays: 1 },
   { id: 'f-2', label: 'Niveau d’Énergie', category: 'favorite', defaultValue: 6, colorIndex: 1, evalType: 'score', weekMode: 'calendar', weekDays: [1, 2, 3, 4, 5, 6, 7], intervalDays: 1 },
-  { id: 'f-3', label: 'Confort Digestif', category: 'secondary', defaultValue: 8, colorIndex: 2, evalType: 'score', weekMode: 'calendar', weekDays: [1, 2, 3, 4, 5, 6, 7], intervalDays: 1 },
-  { id: 'f-4', label: 'Clarté Mentale', category: 'secondary', defaultValue: 7, colorIndex: 3, evalType: 'score', weekMode: 'calendar', weekDays: [1, 2, 3, 4, 5, 6, 7], intervalDays: 1 },
   { id: 'f-5', label: 'Trouble Digestif (Nausée/Ballonnement)', category: 'occasional', type: 'boolean', colorIndex: 4, evalType: 'check', weekMode: 'calendar', weekDays: [1, 2, 3, 4, 5, 6, 7], intervalDays: 1 }
 ];
 
@@ -642,7 +640,9 @@ function renderWizardFactorsList() {
   wizardFactorsBuffer.forEach((f, idx) => {
     const colorIdx = typeof f.colorIndex === 'number' ? (f.colorIndex % 6) : (idx % 6);
     f.colorIndex = colorIdx;
-    const evalType = f.evalType === 'check' ? 'check' : (f.evalType === 'score' ? 'score' : (f.category === 'occasional' ? 'check' : 'score'));
+    const isOccasional = f.category === 'occasional';
+    f.category = isOccasional ? 'occasional' : 'favorite';
+    const evalType = f.evalType === 'check' ? 'check' : (f.evalType === 'score' ? 'score' : (isOccasional ? 'check' : 'score'));
     const weekMode = f.weekMode === 'interval' ? 'interval' : 'calendar';
     const weekDays = normalizeWeekDays(f.weekDays);
     const intervalDays = parseInt(f.intervalDays, 10) || 1;
@@ -659,28 +659,7 @@ function renderWizardFactorsList() {
           }).join('')}
         </div>`;
 
-    const row = document.createElement('div');
-    row.className = `p-2 rounded-lg theme-inner theme-border factor-color-${colorIdx} text-xs space-y-1.5`;
-    row.innerHTML = `
-      <div class="flex items-center justify-between space-x-2">
-        <div class="flex items-center space-x-2 flex-1">
-          <span class="w-2.5 h-2.5 rounded-full factor-dot-${colorIdx} flex-shrink-0"></span>
-          <span class="font-medium theme-text-heading">${f.label}</span>
-        </div>
-        <select onchange="updateWizardFactorCategory(${idx}, this.value)" class="input-theme text-xs px-2 py-1">
-          <option value="favorite" ${f.category === 'favorite' ? 'selected' : ''}>Principal</option>
-          <option value="secondary" ${f.category === 'secondary' ? 'selected' : ''}>Secondaire</option>
-          <option value="occasional" ${f.category === 'occasional' ? 'selected' : ''}>Ponctuel</option>
-        </select>
-        <button type="button" onclick="removeWizardFactor(${idx})" title="Supprimer ce facteur" class="badge-status-danger px-2 py-1 font-bold">✕</button>
-      </div>
-      <div class="flex items-center justify-between space-x-2">
-        <span class="text-[10px] theme-text-muted">Type d'évaluation</span>
-        <select onchange="updateWizardFactorEvalType(${idx}, this.value)" class="input-theme text-[10px] px-1.5 py-0.5">
-          <option value="score" ${evalType === 'score' ? 'selected' : ''}>Noter</option>
-          <option value="check" ${evalType === 'check' ? 'selected' : ''}>Cocher</option>
-        </select>
-      </div>
+    const weekBlockHtml = !isOccasional ? '' : `
       <div class="space-y-1">
         <div class="flex items-center justify-between">
           <span class="text-[10px] theme-text-muted">Type de semaine</span>
@@ -691,6 +670,34 @@ function renderWizardFactorsList() {
         </div>
         ${weekControlsHtml}
       </div>
+    `;
+
+    const row = document.createElement('div');
+    row.className = `p-2 rounded-lg theme-inner theme-border factor-color-${colorIdx} text-xs space-y-1.5`;
+    row.innerHTML = `
+      <div class="flex items-center justify-between space-x-2">
+        <div class="flex items-center space-x-2 flex-1">
+          <span class="w-2.5 h-2.5 rounded-full factor-dot-${colorIdx} flex-shrink-0"></span>
+          <span class="font-medium theme-text-heading">${f.label}</span>
+        </div>
+        <select onchange="updateWizardFactorCategory(${idx}, this.value)" class="input-theme text-xs px-2 py-1">
+          <option value="favorite" ${!isOccasional ? 'selected' : ''}>Journalier</option>
+          <option value="occasional" ${isOccasional ? 'selected' : ''}>Ponctuel</option>
+        </select>
+        <button type="button" onclick="removeWizardFactor(${idx})" title="Supprimer ce facteur" class="badge-status-danger px-2 py-1 font-bold">✕</button>
+      </div>
+      <div class="text-[10px] theme-text-subtle leading-snug">
+        Journalier : Affichage visible. Fréquence fixe journalière.<br>
+        Ponctuel : Menu déroulant. Fréquence réglable.
+      </div>
+      <div class="flex items-center justify-between space-x-2">
+        <span class="text-[10px] theme-text-muted">Type d'évaluation</span>
+        <select onchange="updateWizardFactorEvalType(${idx}, this.value)" class="input-theme text-[10px] px-1.5 py-0.5">
+          <option value="score" ${evalType === 'score' ? 'selected' : ''}>Noter</option>
+          <option value="check" ${evalType === 'check' ? 'selected' : ''}>Cocher</option>
+        </select>
+      </div>
+      ${weekBlockHtml}
     `;
     container.appendChild(row);
   });

@@ -102,10 +102,10 @@ async function getProfileTreatments() {
 }
 
 function sortWellbeingFactors(factorsList) {
-  const rank = { favorite: 0, secondary: 1, occasional: 2 };
+  const rank = { favorite: 0, occasional: 1 };
   return [...factorsList].sort((a, b) => {
-    const rA = rank[a.category] ?? 1;
-    const rB = rank[b.category] ?? 1;
+    const rA = rank[a.category] ?? 0;
+    const rB = rank[b.category] ?? 0;
     if (rA !== rB) return rA - rB;
     return (a.label || '').localeCompare(b.label || '', 'fr', { sensitivity: 'base' });
   });
@@ -127,6 +127,12 @@ async function getProfileFactors() {
       };
       await dbPut('factors', seeded);
       scoped.push(seeded);
+    }
+  }
+  for (const f of scoped) {
+    if (f.category === 'secondary') {
+      f.category = 'favorite';
+      await dbPut('factors', f);
     }
   }
   return sortWellbeingFactors(scoped);
