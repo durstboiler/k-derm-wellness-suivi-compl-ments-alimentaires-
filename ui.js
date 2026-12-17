@@ -772,29 +772,6 @@ let reminderFactorDrafts = {};
 let reminderCheckDrafts = {};
 let reminderDraftKey = null;
 
-const FACTOR_WEEK_DAYS = [
-  { iso: 1, label: 'Lundi' },
-  { iso: 2, label: 'Mardi' },
-  { iso: 3, label: 'Mercredi' },
-  { iso: 4, label: 'Jeudi' },
-  { iso: 5, label: 'Vendredi' },
-  { iso: 6, label: 'Samedi' },
-  { iso: 7, label: 'Dimanche' }
-];
-
-const FACTOR_INTERVAL_OPTIONS = [
-  { days: 1, label: 'Tous les jours' },
-  { days: 2, label: 'Tous les 2 jours' },
-  { days: 3, label: 'Tous les 3 jours' },
-  { days: 4, label: 'Tous les 4 jours' },
-  { days: 5, label: 'Tous les 5 jours' },
-  { days: 6, label: 'Tous les 6 jours' },
-  { days: 7, label: '1 fois par semaine' },
-  { days: 14, label: 'Toutes les 2 semaines' },
-  { days: 21, label: 'Toutes les 3 semaines' },
-  { days: 30, label: 'Tous les mois' }
-];
-
 const DEFAULT_SLOT_HOURS = {
   matin: '08:00',
   midi: '12:30',
@@ -907,42 +884,6 @@ function getReminderFactorEvalType(f) {
   return f.category === 'occasional' ? 'check' : 'score';
 }
 
-function buildReminderWeekControls(f) {
-  const weekMode = f.weekMode === 'interval' ? 'interval' : 'calendar';
-  const weekDays = normalizeWeekDays(f.weekDays);
-  const intervalDays = parseInt(f.intervalDays, 10) || 1;
-
-  const daysHtml = `
-    <div class="flex flex-wrap gap-1">
-      ${FACTOR_WEEK_DAYS.map(day => {
-        const isOn = weekDays.includes(day.iso);
-        return `<button type="button" onclick="toggleReminderFactorWeekDay('${f.id}', ${day.iso})"
-                  class="px-2 py-0.5 rounded-lg text-[10px] font-semibold transition ${isOn ? 'btn-primary' : 'btn-secondary'}">${day.label}</button>`;
-      }).join('')}
-    </div>
-  `;
-
-  const intervalHtml = `
-    <select onchange="setReminderFactorIntervalDays('${f.id}', this.value)" class="w-full px-2 py-1 input-theme text-[10px]">
-      ${FACTOR_INTERVAL_OPTIONS.map(opt => `<option value="${opt.days}" ${intervalDays === opt.days ? 'selected' : ''}>${opt.label}</option>`).join('')}
-    </select>
-  `;
-
-  return `
-    <div class="space-y-1">
-      <div class="flex items-center justify-between">
-        <span class="text-[10px] theme-text-muted">Type de semaine</span>
-        <button type="button" onclick="toggleReminderFactorWeekMode('${f.id}')"
-                class="px-1 py-0.5 rounded-full theme-inner theme-border flex items-center space-x-1 text-[10px] font-semibold transition">
-          <span class="px-2 py-0.5 rounded-full ${weekMode === 'calendar' ? 'btn-primary' : 'theme-text-subtle'}">Calendrier</span>
-          <span class="px-2 py-0.5 rounded-full ${weekMode === 'interval' ? 'btn-primary' : 'theme-text-subtle'}">Intervalle</span>
-        </button>
-      </div>
-      ${weekMode === 'interval' ? intervalHtml : daysHtml}
-    </div>
-  `;
-}
-
 function buildReminderFactorCard(f, log) {
   const evalType = getReminderFactorEvalType(f);
   const favTag = f.category === 'favorite'
@@ -986,14 +927,9 @@ function buildReminderFactorCard(f, log) {
   const item = document.createElement('div');
   item.className = 'theme-inner p-2.5 theme-border space-y-1.5';
   item.innerHTML = `
-    <div class="flex justify-between items-center text-xs space-x-2">
+    <div class="flex justify-between items-center text-xs">
       <span class="theme-text-heading font-medium">${f.label}${favTag}</span>
-      <select onchange="setReminderFactorEvalType('${f.id}', this.value)" class="input-theme px-1.5 py-0.5 text-[10px]">
-        <option value="score" ${evalType === 'score' ? 'selected' : ''}>Noter</option>
-        <option value="check" ${evalType === 'check' ? 'selected' : ''}>Cocher</option>
-      </select>
     </div>
-    ${buildReminderWeekControls(f)}
     ${evaluationHtml}
   `;
   return item;
@@ -1029,51 +965,6 @@ function renderReminderFactors(allFactors, log) {
 
 function onReminderCheckToggle(factorId, checked) {
   reminderCheckDrafts[factorId] = !!checked;
-}
-
-async function refreshReminderFactorsView() {
-  const log = await getOrCreateDailyLog(currentDate);
-  const allFactors = await getProfileFactors();
-  renderReminderFactors(allFactors, log);
-}
-
-async function setReminderFactorEvalType(factorId, evalType) {
-  const factor = await dbGet('factors', factorId);
-  if (!factor) return;
-  factor.evalType = evalType === 'check' ? 'check' : 'score';
-  await dbPut('factors', factor);
-  await refreshReminderFactorsView();
-}
-
-async function toggleReminderFactorWeekMode(factorId) {
-  const factor = await dbGet('factors', factorId);
-  if (!factor) return;
-  factor.weekMode = factor.weekMode === 'interval' ? 'calendar' : 'interval';
-  factor.weekDays = normalizeWeekDays(factor.weekDays);
-  factor.intervalDays = parseInt(factor.intervalDays, 10) || 1;
-  await dbPut('factors', factor);
-  await refreshReminderFactorsView();
-}
-
-async function toggleReminderFactorWeekDay(factorId, isoDay) {
-  const factor = await dbGet('factors', factorId);
-  if (!factor) return;
-  const day = parseInt(isoDay, 10);
-  if (isNaN(day)) return;
-  const current = normalizeWeekDays(factor.weekDays);
-  const next = current.includes(day) ? current.filter(d => d !== day) : [...current, day];
-  factor.weekDays = normalizeWeekDays(next.length > 0 ? next : [day]);
-  factor.weekMode = 'calendar';
-  await dbPut('factors', factor);
-  await refreshReminderFactorsView();
-}
-
-async function setReminderFactorIntervalDays(factorId, value) {
-  const factor = await dbGet('factors', factorId);
-  if (!factor) return;
-  factor.intervalDays = parseInt(value, 10) || 1;
-  await dbPut('factors', factor);
-  await refreshReminderFactorsView();
 }
 
 async function openScheduledReminderModal(slotId = 'all', slotLabel = 'Rappel de prise') {
