@@ -1,9 +1,8 @@
-const CACHE_NAME = 'k-derm-wellness-v17';
+const CACHE_NAME = 'k-derm-wellness-v18';
 const ASSETS_TO_CACHE = [
   './',
-  './Index.html',
+  './index.html',
   './style.css',
-  './style.css?v=13',
   './logger.js',
   './db.js',
   './analytics.js',
@@ -16,7 +15,11 @@ const ASSETS_TO_CACHE = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS_TO_CACHE))
+    caches.open(CACHE_NAME).then((cache) =>
+      Promise.all(
+        ASSETS_TO_CACHE.map((url) => cache.add(url).catch(() => null))
+      )
+    )
   );
   self.skipWaiting();
 });
@@ -34,6 +37,7 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+  const isNavigate = event.request.mode === 'navigate';
   event.respondWith(
     caches.match(event.request, { ignoreSearch: true }).then((cached) => {
       if (cached) return cached;
@@ -45,7 +49,7 @@ self.addEventListener('fetch', (event) => {
           }
           return response;
         })
-        .catch(() => caches.match('./Index.html'));
+        .catch(() => (isNavigate ? caches.match('./index.html') : Response.error()));
     })
   );
 });
@@ -54,7 +58,7 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const slotId = event.notification.data?.slotId || 'all';
   const slotLabel = event.notification.data?.slotLabel || 'Rappel de prise';
-  const targetUrl = `./Index.html?reminderSlot=${encodeURIComponent(slotId)}&reminderLabel=${encodeURIComponent(slotLabel)}`;
+  const targetUrl = `./index.html?reminderSlot=${encodeURIComponent(slotId)}&reminderLabel=${encodeURIComponent(slotLabel)}`;
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {

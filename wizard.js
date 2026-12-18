@@ -1160,6 +1160,14 @@ async function finalizeWizard() {
     { profileId: targetProfileId }
   );
 
+  if (typeof writeProfileBackupToDocuments === 'function') {
+    try {
+      await writeProfileBackupToDocuments(targetProfileId);
+    } catch (backupErr) {
+      window.AppLogger?.warn('wizard.js::finalizeWizard', 'Sauvegarde Documents ignorée', backupErr);
+    }
+  }
+
   mountTreatmentEditorIn('managerFormMount');
   wizardEditingProfileId = null;
   editingTreatmentTarget = null;

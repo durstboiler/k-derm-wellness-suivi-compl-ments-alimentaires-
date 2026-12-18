@@ -1447,10 +1447,14 @@ async function sendNativePhoneNotification(title, body, slotId, slotLabel, uniqu
   const options = {
     body,
     icon: './icon.svg',
-    badge: './icon.svg',
     tag: uniqueTag ? `${baseTag}-${Date.now()}` : baseTag,
     renotify: true,
     data: { slotId, slotLabel }
+  };
+  const minimalOptions = {
+    body,
+    tag: options.tag,
+    data: options.data
   };
 
   if ('serviceWorker' in navigator) {
@@ -1459,12 +1463,18 @@ async function sendNativePhoneNotification(title, body, slotId, slotLabel, uniqu
       if (!reg || !reg.active) {
         reg = await Promise.race([
           navigator.serviceWorker.ready,
-          new Promise(resolve => setTimeout(() => resolve(null), 1500))
+          new Promise(resolve => setTimeout(() => resolve(null), 2000))
         ]);
       }
       if (reg && typeof reg.showNotification === 'function') {
-        await reg.showNotification(title, options);
-        return true;
+        try {
+          await reg.showNotification(title, options);
+          return true;
+        } catch (iconErr) {
+          window.AppLogger?.warn('ui.js::sendNativePhoneNotification', 'Notification refusée avec icône, nouvelle tentative minimale', iconErr);
+          await reg.showNotification(title, minimalOptions);
+          return true;
+        }
       }
     } catch (swErr) {
       window.AppLogger?.warn('ui.js::sendNativePhoneNotification', 'Échec via Service Worker, repli sur Notification directe', swErr);
@@ -1472,7 +1482,7 @@ async function sendNativePhoneNotification(title, body, slotId, slotLabel, uniqu
   }
 
   try {
-    const notif = new Notification(title, options);
+    const notif = new Notification(title, minimalOptions);
     notif.onclick = () => {
       window.focus();
       openScheduledReminderModal(slotId, slotLabel);

@@ -221,23 +221,246 @@ async function getOrCreateDailyLog(dateStr) {
   return log;
 }
 
+const BACKUP_APP_ID = 'k-derm-wellness';
+const BACKUP_SCHEMA_VERSION = 2;
+
+const BACKUP_MIGRATIONS = {
+  1: (raw) => {
+    const profiles = Array.isArray(raw.userProfiles)
+      ? raw.userProfiles
+      : (raw.profile ? [raw.profile] : []);
+    return {
+      ...raw,
+      schemaVersion: 2,
+      profiles,
+      preferences: raw.preferences || {}
+    };
+  }
+};
+
+function normalizeProfileRecord(p) {
+  return {
+    showDailyNotes: false,
+    birthDate: null,
+    weight: null,
+    notes: '',
+    ...p
+  };
+}
+
+function normalizeBackupPayload(data) {
+  const profiles = (Array.isArray(data.profiles) ? data.profiles : []).map(normalizeProfileRecord);
+  return {
+    app: data.app || BACKUP_APP_ID,
+    kind: data.kind || 'backup',
+    schemaVersion: parseInt(data.schemaVersion, 10) || BACKUP_SCHEMA_VERSION,
+    exportedAt: data.exportedAt || new Date().toISOString(),
+    profiles,
+    treatments: Array.isArray(data.treatments) ? data.treatments : [],
+    factors: Array.isArray(data.factors) ? data.factors : [],
+    dailyLogs: Array.isArray(data.dailyLogs) ? data.dailyLogs : [],
+    preferences: data.preferences || {}
+  };
+}
+
+function migrateBackupPayload(raw) {
+  if (!raw || typeof raw !== 'object') {
+    throw new Error('Contenu de sauvegarde illisible.');
+  }
+  let data = { ...raw };
+  let version = parseInt(data.schemaVersion, 10);
+  if (!Number.isFinite(version) || version < 1) version = 1;
+
+  while (version < BACKUP_SCHEMA_VERSION) {
+    const migrate = BACKUP_MIGRATIONS[version];
+    data = migrate ? migrate(data) : { ...data, schemaVersion: version + 1 };
+    const next = parseInt(data.schemaVersion, 10);
+    version = Number.isFinite(next) && next > version ? next : version + 1;
+    data.schemaVersion = version;
+  }
+
+  if (version > BACKUP_SCHEMA_VERSION) {
+    window.AppLogger?.warn('db.js::migrateBackupPayload', 'Sauvegarde plus récente que l’application : import en mode compatibilité', { version, supported: BACKUP_SCHEMA_VERSION });
+  }
+  return normalizeBackupPayload(data);
+}
+
+async function buildFullBackup() {
+  const settings = (await dbGet('settings', 'app_settings')) || {};
+  return {
+    app: BACKUP_APP_ID,
+    kind: 'backup',
+    schemaVersion: BACKUP_SCHEMA_VERSION,
+    exportedAt: new Date().toISOString(),
+    profiles: await dbGetAll('userProfiles'),
+    treatments: await dbGetAll('treatments'),
+    factors: await dbGetAll('factors'),
+    dailyLogs: await dbGetAll('dailyLogs'),
+    preferences: {
+      theme: settings.theme || 'dark',
+      palette: settings.palette || 'bois',
+      appearance: settings.appearance || null,
+      timeSlots: settings.timeSlots || null,
+      fontSizePx: settings.fontSizePx || null,
+      highContrast: !!settings.highContrast
+    }
+  };
+}
+
+async function buildProfileBackup(profileId) {
+  const profile = await dbGet('userProfiles', profileId);
+  if (!profile) return null;
+  const full = await buildFullBackup();
+  return {
+    ...full,
+    kind: 'profile-backup',
+    profiles: [profile],
+    treatments: full.treatments.filter(t => t.profileId === profileId),
+    factors: full.factors.filter(f => f.profileId === profileId),
+    dailyLogs: full.dailyLogs.filter(l => l.profileId === profileId)
+  };
+}
+
+function slugifyFileLabel(label) {
+  const cleaned = String(label || 'profil')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return cleaned || 'profil';
+}
+
+function buildBackupFileName(prefix, profileName) {
+  const d = new Date();
+  const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const base = profileName ? `${prefix}_${slugifyFileLabel(profileName)}` : prefix;
+  return `${base}_${stamp}.json`;
+}
+
+let documentsDirHandleCache = null;
+
+async function loadDocumentsDirectoryHandle() {
+  if (documentsDirHandleCache) return documentsDirHandleCache;
+  try {
+    const rec = await dbGet('settings', 'app_documents_dir');
+    if (rec && rec.handle) documentsDirHandleCache = rec.handle;
+  } catch (_) {}
+  return documentsDirHandleCache;
+}
+
+async function ensureDirectoryPermission(handle, allowPrompt) {
+  try {
+    const opts = { mode: 'readwrite' };
+    if ((await handle.queryPermission(opts)) === 'granted') return true;
+    if (allowPrompt && (await handle.requestPermission(opts)) === 'granted') return true;
+  } catch (_) {}
+  return false;
+}
+
+async function chooseDocumentsDirectory() {
+  if (typeof window.showDirectoryPicker !== 'function') {
+    alert('Ce navigateur ne permet pas de choisir un dossier : les sauvegardes seront téléchargées automatiquement (dossier Téléchargements / Documents).');
+    return;
+  }
+  try {
+    const handle = await window.showDirectoryPicker({ mode: 'readwrite', startIn: 'documents' });
+    const granted = await ensureDirectoryPermission(handle, true);
+    if (!granted) {
+      alert('Accès en écriture refusé pour ce dossier.');
+      return;
+    }
+    documentsDirHandleCache = handle;
+    try {
+      await dbPut('settings', { key: 'app_documents_dir', handle });
+    } catch (persistErr) {
+      window.AppLogger?.warn('db.js::chooseDocumentsDirectory', 'Dossier non mémorisé pour les prochaines sessions', persistErr);
+    }
+    window.AppLogger?.info('db.js::chooseDocumentsDirectory', 'Dossier de sauvegarde sélectionné', { name: handle.name });
+    alert(`Dossier de sauvegarde défini : « ${handle.name} ». Les profils y seront enregistrés automatiquement.`);
+  } catch (err) {
+    if (err && err.name === 'AbortError') return;
+    window.AppLogger?.warn('db.js::chooseDocumentsDirectory', 'Sélection du dossier impossible', err);
+  }
+}
+
+async function triggerFileDownload(filename, text) {
+  const blob = new Blob([text], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.rel = 'noopener';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+async function saveJsonToDocuments(filename, payload, options = {}) {
+  const text = JSON.stringify(payload, null, 2);
+
+  const dirHandle = await loadDocumentsDirectoryHandle();
+  if (dirHandle) {
+    const granted = await ensureDirectoryPermission(dirHandle, !!options.allowPrompt);
+    if (granted) {
+      try {
+        const fileHandle = await dirHandle.getFileHandle(filename, { create: true });
+        const writable = await fileHandle.createWritable();
+        await writable.write(text);
+        await writable.close();
+        window.AppLogger?.info('db.js::saveJsonToDocuments', 'Sauvegarde écrite dans le dossier Documents', { filename });
+        return { mode: 'directory', name: filename };
+      } catch (err) {
+        window.AppLogger?.warn('db.js::saveJsonToDocuments', 'Écriture dans le dossier mémorisé impossible, repli', err);
+      }
+    }
+  }
+
+  if (options.preferPicker && typeof window.showSaveFilePicker === 'function') {
+    try {
+      const handle = await window.showSaveFilePicker({
+        suggestedName: filename,
+        startIn: 'documents',
+        types: [{ description: 'Sauvegarde JSON', accept: { 'application/json': ['.json'] } }]
+      });
+      const writable = await handle.createWritable();
+      await writable.write(text);
+      await writable.close();
+      window.AppLogger?.info('db.js::saveJsonToDocuments', 'Sauvegarde exportée via le sélecteur de fichier', { filename: handle.name });
+      return { mode: 'picker', name: handle.name || filename };
+    } catch (err) {
+      if (err && err.name === 'AbortError') {
+        return { mode: 'aborted', name: filename };
+      }
+      window.AppLogger?.warn('db.js::saveJsonToDocuments', 'Sélecteur de fichier indisponible, repli téléchargement', err);
+    }
+  }
+
+  await triggerFileDownload(filename, text);
+  window.AppLogger?.info('db.js::saveJsonToDocuments', 'Sauvegarde téléchargée (dossier Téléchargements / Documents)', { filename });
+  return { mode: 'download', name: filename };
+}
+
+async function writeProfileBackupToDocuments(profileId) {
+  try {
+    const backup = await buildProfileBackup(profileId);
+    if (!backup) return null;
+    const filename = buildBackupFileName('kderm_profil', backup.profiles[0]?.name || profileId);
+    return await saveJsonToDocuments(filename, backup, { allowPrompt: true });
+  } catch (err) {
+    window.AppLogger?.error('db.js::writeProfileBackupToDocuments', 'Échec sauvegarde du profil dans Documents', err);
+    return null;
+  }
+}
+
 async function exportDatabaseToJson() {
   try {
-    const dump = {
-      exportedAt: new Date().toISOString(),
-      userProfiles: await dbGetAll('userProfiles'),
-      treatments: await dbGetAll('treatments'),
-      factors: await dbGetAll('factors'),
-      dailyLogs: await dbGetAll('dailyLogs')
-    };
-    const blob = new Blob([JSON.stringify(dump, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `suivi_bienetre_backup_${currentDate}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    window.AppLogger?.info('db.js::exportDatabaseToJson', 'Export JSON généré');
+    const dump = await buildFullBackup();
+    const filename = buildBackupFileName('kderm_sauvegarde_complete');
+    const result = await saveJsonToDocuments(filename, dump, { preferPicker: true, allowPrompt: true });
+    if (result && result.mode === 'aborted') return;
+    window.AppLogger?.info('db.js::exportDatabaseToJson', 'Export JSON généré', { mode: result?.mode, filename: result?.name });
   } catch (err) {
     window.AppLogger?.error('db.js::exportDatabaseToJson', 'Échec export JSON', err);
   }
@@ -250,14 +473,16 @@ async function handleImportJsonFile(event) {
   const reader = new FileReader();
   reader.onload = async (e) => {
     try {
-      const parsed = JSON.parse(e.target?.result);
-      if (!parsed.userProfiles || !parsed.treatments || !parsed.factors || !parsed.dailyLogs) {
-        throw new Error('Format JSON non conforme.');
+      const raw = JSON.parse(e.target?.result);
+      const parsed = migrateBackupPayload(raw);
+
+      if (!parsed.profiles || parsed.profiles.length === 0) {
+        throw new Error('Aucun profil trouvé dans cette sauvegarde.');
       }
 
-      if (confirm('Restaurer la sauvegarde ? Les données actuelles seront remplacées.')) {
-        const fallbackProfileId = parsed.userProfiles[0]?.id || activeProfileId;
-        for (const p of parsed.userProfiles) await dbPut('userProfiles', p);
+      if (confirm('Restaurer la sauvegarde ? Les données des profils contenus seront remplacées.')) {
+        const fallbackProfileId = parsed.profiles[0]?.id || activeProfileId;
+        for (const p of parsed.profiles) await dbPut('userProfiles', p);
         for (const t of parsed.treatments) {
           if (!t.profileId && fallbackProfileId) t.profileId = fallbackProfileId;
           await dbPut('treatments', t);
@@ -272,7 +497,7 @@ async function handleImportJsonFile(event) {
           await dbPut('dailyLogs', l);
         }
 
-        window.AppLogger?.info('db.js::handleImportJsonFile', 'Import JSON réussi');
+        window.AppLogger?.info('db.js::handleImportJsonFile', 'Import JSON réussi', { schemaVersion: parsed.schemaVersion, profils: parsed.profiles.length });
         alert('Restauration effectuée avec succès !');
         closeSettingsModal();
         location.reload();

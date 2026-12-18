@@ -102,7 +102,7 @@ async function initApp() {
   const profiles = await dbGetAll('userProfiles');
   const settings = await dbGet('settings', 'app_settings');
 
-  const savedPalette = settings?.palette || 'peche';
+  const savedPalette = settings?.palette || 'bois';
   await applyPalette(savedPalette, false);
 
   if (settings?.theme === 'light') {
