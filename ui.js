@@ -180,11 +180,20 @@ function clearAppliedAppearance() {
   applyAppearanceFilters();
 }
 
+let appearanceLiveRafId = null;
+
 function onAppearanceSliderChange(key, rawValue) {
   const val = parseInt(rawValue, 10);
   if (isNaN(val)) return;
   appearanceDraft[key] = val;
+  appliedAppearance[key] = val;
   refreshAppearanceLabels();
+
+  if (appearanceLiveRafId) cancelAnimationFrame(appearanceLiveRafId);
+  appearanceLiveRafId = requestAnimationFrame(() => {
+    appearanceLiveRafId = null;
+    applyAppearanceFilters();
+  });
 }
 
 function highlightSelectedTheme(settings) {
@@ -885,13 +894,20 @@ async function testAndroidNotificationNow() {
 
     const now = new Date();
     const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-    await sendNativePhoneNotification(
+    const sent = await sendNativePhoneNotification(
       `Test Notification Android (${hhmm})`,
       'Si cette alerte apparaît dans votre barre Android, vos rappels sont opérationnels.',
       'all',
-      'Test Notification Android'
+      'Test Notification Android',
+      true
     );
-    window.AppLogger?.info('ui.js::testAndroidNotificationNow', 'Notification de test envoyée', { hhmm });
+    updateDebugStatusIndicators();
+    if (sent) {
+      window.AppLogger?.info('ui.js::testAndroidNotificationNow', 'Notification de test envoyée', { hhmm });
+    } else {
+      window.AppLogger?.error('ui.js::testAndroidNotificationNow', 'Notification de test non affichée', { hhmm });
+      alert('Notification non affichée : vérifiez que les notifications de l’application sont autorisées dans les paramètres Android.');
+    }
   } catch (err) {
     window.AppLogger?.error('ui.js::testAndroidNotificationNow', 'Erreur envoi notification test', err);
     alert(`Erreur lors de l'envoi de la notification : ${err.message || err}`);
@@ -1222,7 +1238,15 @@ async function openScheduledReminderModal(slotId = 'all', slotLabel = 'Rappel de
     }
 
     switchScheduledReminderTab('doses');
-    document.getElementById('scheduledReminderModal').classList.remove('hidden');
+
+    // L'écran principal bascule d'abord sur la date du jour, le popup s'affiche ensuite
+    if (typeof refreshDashboard === 'function') {
+      await refreshDashboard();
+    }
+    const reminderModalEl = document.getElementById('scheduledReminderModal');
+    setTimeout(() => {
+      reminderModalEl.classList.remove('hidden');
+    }, 30);
   } catch (err) {
     window.AppLogger?.error('ui.js::openScheduledReminderModal', 'Erreur ouverture écran de rappel', err);
   }
@@ -1304,34 +1328,51 @@ async function validateScheduledReminderScreen() {
   }
 }
 
-async function sendNativePhoneNotification(title, body, slotId, slotLabel) {
+async function sendNativePhoneNotification(title, body, slotId, slotLabel, uniqueTag = false) {
   if (!('Notification' in window) || Notification.permission !== 'granted') {
     window.AppLogger?.warn('ui.js::sendNativePhoneNotification', 'Permission notification téléphone non accordée');
-    return;
+    return false;
   }
 
+  const baseTag = `kderm-reminder-${slotId}`;
   const options = {
     body,
     icon: './icon.svg',
     badge: './icon.svg',
-    tag: `kderm-reminder-${slotId}`,
+    tag: uniqueTag ? `${baseTag}-${Date.now()}` : baseTag,
     renotify: true,
     data: { slotId, slotLabel }
   };
 
   if ('serviceWorker' in navigator) {
-    const reg = await navigator.serviceWorker.getRegistration();
-    if (reg && reg.showNotification) {
-      await reg.showNotification(title, options);
-      return;
+    try {
+      let reg = await navigator.serviceWorker.getRegistration();
+      if (!reg || !reg.active) {
+        reg = await Promise.race([
+          navigator.serviceWorker.ready,
+          new Promise(resolve => setTimeout(() => resolve(null), 1500))
+        ]);
+      }
+      if (reg && typeof reg.showNotification === 'function') {
+        await reg.showNotification(title, options);
+        return true;
+      }
+    } catch (swErr) {
+      window.AppLogger?.warn('ui.js::sendNativePhoneNotification', 'Échec via Service Worker, repli sur Notification directe', swErr);
     }
   }
 
-  const notif = new Notification(title, options);
-  notif.onclick = () => {
-    window.focus();
-    openScheduledReminderModal(slotId, slotLabel);
-  };
+  try {
+    const notif = new Notification(title, options);
+    notif.onclick = () => {
+      window.focus();
+      openScheduledReminderModal(slotId, slotLabel);
+    };
+    return true;
+  } catch (directErr) {
+    window.AppLogger?.error('ui.js::sendNativePhoneNotification', 'Notification système indisponible sur ce navigateur', directErr);
+    return false;
+  }
 }
 
 async function triggerScheduledReminder(slotId, slotLabel) {
