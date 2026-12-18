@@ -15,6 +15,21 @@ const DEFAULT_PROFILE_FACTORS = [
   { id: 'f-6', label: 'Poids', category: 'occasional', colorIndex: 5, evalType: 'notify', inputMode: 'number', weekMode: 'calendar', weekDays: [1, 2, 3, 4, 5, 6, 7], intervalDays: 1 }
 ];
 
+function getBirthDateField() {
+  return document.getElementById('obBirthDate') || document.getElementById('obAge');
+}
+
+function readBirthDateValue() {
+  const el = getBirthDateField();
+  if (!el || typeof el.value !== 'string') return '';
+  return el.value.trim();
+}
+
+function writeBirthDateValue(value) {
+  const el = getBirthDateField();
+  if (el) el.value = value || '';
+}
+
 async function getConfiguredDefaultSlotHours() {
   const settings = (await dbGet('settings', 'app_settings')) || {};
   return {
@@ -482,7 +497,7 @@ async function openOnboardingWizard() {
   wizardFactorsBuffer = DEFAULT_PROFILE_FACTORS.map(f => ({ ...f }));
 
   document.getElementById('obName').value = '';
-  document.getElementById('obBirthDate').value = '';
+  writeBirthDateValue('');
   document.getElementById('obWeight').value = '';
   document.getElementById('obNotes').value = '';
 
@@ -514,7 +529,7 @@ async function openEditProfileWizard(profileId) {
   if (closeBtn) closeBtn.classList.remove('hidden');
 
   document.getElementById('obName').value = profile.name || '';
-  document.getElementById('obBirthDate').value = profile.birthDate || '';
+  writeBirthDateValue(profile.birthDate || '');
   document.getElementById('obWeight').value = profile.weight ?? '';
   document.getElementById('obNotes').value = profile.notes || '';
 
@@ -1036,7 +1051,7 @@ async function finalizeWizard() {
   const savedProfile = {
     id: targetProfileId,
     name,
-    birthDate: document.getElementById('obBirthDate').value || null,
+    birthDate: readBirthDateValue() || null,
     weight: parseFloat(document.getElementById('obWeight').value) || null,
     notes: document.getElementById('obNotes').value.trim()
   };
@@ -1052,7 +1067,8 @@ async function finalizeWizard() {
     }
   }
   for (const t of wizardTreatmentsBuffer) {
-    const scopedId = t.id.startsWith(`${targetProfileId}_`) ? t.id : `${targetProfileId}_${t.id}`;
+    const baseId = (t && t.id) ? String(t.id) : ('t-' + Date.now() + '-' + Math.floor(Math.random() * 10000));
+    const scopedId = baseId.startsWith(`${targetProfileId}_`) ? baseId : `${targetProfileId}_${baseId}`;
     await dbPut('treatments', { ...t, id: scopedId, profileId: targetProfileId });
   }
 
@@ -1065,7 +1081,8 @@ async function finalizeWizard() {
     }
   }
   for (const f of wizardFactorsBuffer) {
-    const scopedId = f.id.startsWith(`${targetProfileId}_`) ? f.id : `${targetProfileId}_${f.id}`;
+    const baseId = (f && f.id) ? String(f.id) : ('f-custom-' + Date.now() + '-' + Math.floor(Math.random() * 10000));
+    const scopedId = baseId.startsWith(`${targetProfileId}_`) ? baseId : `${targetProfileId}_${baseId}`;
     await dbPut('factors', { ...f, id: scopedId, profileId: targetProfileId });
   }
 
