@@ -1,4 +1,4 @@
-const CACHE_NAME = 'k-derm-wellness-v20';
+const CACHE_NAME = 'k-derm-wellness-v21';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -37,23 +37,32 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
-  const isNavigate = event.request.mode === 'navigate';
+  const request = event.request;
+  const isNavigate = request.mode === 'navigate';
+
   event.respondWith(
-    fetch(event.request)
-      .then((response) => {
-        if (response && response.status === 200 && response.type === 'basic') {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-        }
-        return response;
-      })
-      .catch(() =>
-        caches.match(event.request, { ignoreSearch: true }).then((cached) => {
-          if (cached) return cached;
-          if (isNavigate) return caches.match('./index.html');
-          return Response.error();
+    caches.match(request, { ignoreSearch: true }).then((cached) => {
+      const networkUpdate = fetch(request)
+        .then((response) => {
+          if (response && response.status === 200 && response.type === 'basic') {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+          }
+          return response;
         })
-      )
+        .catch(() => null);
+
+      if (cached) {
+        event.waitUntil(networkUpdate.catch(() => null));
+        return cached;
+      }
+
+      return networkUpdate.then((response) => {
+        if (response) return response;
+        if (isNavigate) return caches.match('./index.html');
+        return Response.error();
+      });
+    })
   );
 });
 

@@ -418,7 +418,7 @@ function showReassuringSplash(profileName, onComplete = null) {
   splash.style.display = 'flex';
   splash.style.opacity = '1';
   splash.style.pointerEvents = 'auto';
-  setTimeout(() => dismissSplashScreen(onComplete), 1800);
+  setTimeout(() => dismissSplashScreen(onComplete), 1000);
 }
 
 function dismissSplashScreen(onComplete = null) {
@@ -432,7 +432,7 @@ function dismissSplashScreen(onComplete = null) {
   setTimeout(() => {
     splash.style.display = 'none';
     if (typeof onComplete === 'function') onComplete();
-  }, 700);
+  }, 500);
 }
 
 function applyActiveProfileHeader(profile) {
@@ -950,7 +950,7 @@ async function toggleScreenWakeLock(enabled, save = true) {
   if (wakeLockDesired) {
     if (!('wakeLock' in navigator)) {
       window.AppLogger?.warn('ui.js::toggleScreenWakeLock', 'Screen Wake Lock non supporté par ce navigateur');
-      alert('Le verrouillage d’écran (Wake Lock) n’est pas pris en charge par ce navigateur.');
+      if (save) alert('Le verrouillage d’écran (Wake Lock) n’est pas pris en charge par ce navigateur.');
       wakeLockDesired = false;
       if (chk) chk.checked = false;
     } else {
@@ -963,7 +963,7 @@ async function toggleScreenWakeLock(enabled, save = true) {
         });
       } catch (err) {
         window.AppLogger?.error('ui.js::toggleScreenWakeLock', 'Échec activation Wake Lock', err);
-        alert(`Impossible d’activer le verrouillage d’écran : ${err.message || err}`);
+        if (save) alert(`Impossible d’activer le verrouillage d’écran : ${err.message || err}`);
         wakeLockDesired = false;
         if (chk) chk.checked = false;
       }
@@ -1134,15 +1134,42 @@ async function renderScheduledReminderDoses(slotId = 'all', slotLabel = 'Rappel 
     }
   });
 
+  let reminderInfos = [];
+  if (slotId === 'info' && typeof getProfileInformations === 'function') {
+    try {
+      const allInfos = await getProfileInformations();
+      reminderInfos = allInfos.filter(inf => inf && inf.title === slotLabel);
+      if (reminderInfos.length === 0) reminderInfos = allInfos;
+    } catch (_) {}
+  }
+
   const countBadge = document.getElementById('srTreatmentsCountBadge');
   if (countBadge) {
-    countBadge.innerText = `${reminderEntries.length} prise${reminderEntries.length > 1 ? 's' : ''}`;
+    if (reminderEntries.length > 0) {
+      countBadge.innerText = `${reminderEntries.length} prise${reminderEntries.length > 1 ? 's' : ''}`;
+    } else if (reminderInfos.length > 0) {
+      countBadge.innerText = `${reminderInfos.length} information${reminderInfos.length > 1 ? 's' : ''}`;
+    } else {
+      countBadge.innerText = '0 prise';
+    }
   }
 
   const listEl = document.getElementById('srTreatmentsList');
   listEl.innerHTML = '';
 
-  if (reminderEntries.length === 0) {
+  reminderInfos.forEach(inf => {
+    const card = document.createElement('div');
+    card.className = 'p-3 rounded-lg theme-inner theme-border space-y-1';
+    const titleTxt = String(inf.title || 'Information').replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    const noteTxt = String(inf.note || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '<br>');
+    card.innerHTML = `
+      <div class="text-xs font-bold theme-text-heading">📌 ${titleTxt}</div>
+      <div class="text-[11px] theme-text-main">${noteTxt}</div>
+    `;
+    listEl.appendChild(card);
+  });
+
+  if (reminderEntries.length === 0 && reminderInfos.length === 0) {
     listEl.innerHTML = `<div class="theme-inner p-3 theme-border text-[11px] theme-text-subtle">Aucun complément programmé sur ce créneau.</div>`;
     return;
   }

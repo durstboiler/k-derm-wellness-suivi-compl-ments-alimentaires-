@@ -95,12 +95,12 @@ async function initApp() {
     if (splash && splash.style.display !== 'none' && splash.style.opacity !== '0') {
       dismissSplashScreen();
     }
-  }, 8000);
+  }, 4000);
 
   try {
     window.AppLogger?.info('app.js::initApp', 'Démarrage application Suivi Compléments & Bien-être');
     bindGlobalEvents();
-    await registerServiceWorker();
+    registerServiceWorker().catch(() => {});
     await openDatabase();
   } catch (err) {
     window.AppLogger?.error('app.js::initApp', 'Erreur critique au démarrage', err);
@@ -136,7 +136,7 @@ async function initApp() {
     await toggleDebugMode(true, false);
   }
   if (settings?.wakeLockEnabled) {
-    await toggleScreenWakeLock(true, false);
+    toggleScreenWakeLock(true, false).catch(() => {});
   }
 
   document.addEventListener('visibilitychange', async () => {
@@ -178,4 +178,9 @@ async function initApp() {
   }
 }
 
-window.addEventListener('DOMContentLoaded', initApp);
+window.addEventListener('DOMContentLoaded', () => {
+  initApp().catch((err) => {
+    window.AppLogger?.error('app.js::initApp', 'Erreur non gérée au démarrage', err);
+    try { dismissSplashScreen(); } catch (_) {}
+  });
+});
