@@ -2,7 +2,7 @@
  * db.js — Couche de persistance locale IndexedDB & sauvegarde JSON
  */
 const DB_NAME = 'k-derm-wellness-db';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 let dbInstance = null;
 
 function openDatabase() {
@@ -23,6 +23,7 @@ function openDatabase() {
         db.createObjectStore('dailyLogs', { keyPath: 'id' });
       }
       if (!db.objectStoreNames.contains('settings')) db.createObjectStore('settings', { keyPath: 'key' });
+      if (!db.objectStoreNames.contains('informations')) db.createObjectStore('informations', { keyPath: 'id' });
     };
     req.onsuccess = (e) => {
       dbInstance = e.target.result;
@@ -99,6 +100,13 @@ async function getProfileTreatments() {
   const all = await dbGetAll('treatments');
   if (!activeProfileId) return all;
   return all.filter(t => t.profileId === activeProfileId);
+}
+
+async function getProfileInformations() {
+  if (!dbInstance || !dbInstance.objectStoreNames.contains('informations')) return [];
+  const all = await dbGetAll('informations');
+  if (!activeProfileId) return all;
+  return all.filter(i => i.profileId === activeProfileId);
 }
 
 function sortWellbeingFactors(factorsList) {
@@ -259,6 +267,7 @@ function normalizeBackupPayload(data) {
     treatments: Array.isArray(data.treatments) ? data.treatments : [],
     factors: Array.isArray(data.factors) ? data.factors : [],
     dailyLogs: Array.isArray(data.dailyLogs) ? data.dailyLogs : [],
+    informations: Array.isArray(data.informations) ? data.informations : [],
     preferences: data.preferences || {}
   };
 }
@@ -296,6 +305,7 @@ async function buildFullBackup() {
     treatments: await dbGetAll('treatments'),
     factors: await dbGetAll('factors'),
     dailyLogs: await dbGetAll('dailyLogs'),
+    informations: (dbInstance && dbInstance.objectStoreNames.contains('informations')) ? await dbGetAll('informations') : [],
     preferences: {
       theme: settings.theme || 'dark',
       palette: settings.palette || 'bois',
@@ -317,7 +327,8 @@ async function buildProfileBackup(profileId) {
     profiles: [profile],
     treatments: full.treatments.filter(t => t.profileId === profileId),
     factors: full.factors.filter(f => f.profileId === profileId),
-    dailyLogs: full.dailyLogs.filter(l => l.profileId === profileId)
+    dailyLogs: full.dailyLogs.filter(l => l.profileId === profileId),
+    informations: (full.informations || []).filter(i => i.profileId === profileId)
   };
 }
 
@@ -567,6 +578,10 @@ async function handleImportJsonFile(event) {
           if (!l.profileId && fallbackProfileId) l.profileId = fallbackProfileId;
           if (!l.id && l.profileId && l.date) l.id = `${l.profileId}_${l.date}`;
           await dbPut('dailyLogs', l);
+        }
+        for (const inf of (parsed.informations || [])) {
+          if (!inf.profileId && fallbackProfileId) inf.profileId = fallbackProfileId;
+          if (inf.id) await dbPut('informations', inf);
         }
 
         window.AppLogger?.info('db.js::handleImportJsonFile', 'Import JSON réussi', { schemaVersion: parsed.schemaVersion, profils: parsed.profiles.length });

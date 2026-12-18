@@ -199,6 +199,45 @@ function buildPharmacokineticLegendHtml() {
   `;
 }
 
+function parseTherapeuticRangeToDays(rangeStr) {
+  if (!rangeStr) return null;
+  const m = String(rangeStr).match(/(\d+(?:[.,]\d+)?)\s*(?:à\s*(\d+(?:[.,]\d+)?)\s*)?(jours?|semaines?|mois)/i);
+  if (!m) return null;
+  const min = parseFloat(String(m[1]).replace(',', '.'));
+  const max = m[2] ? parseFloat(String(m[2]).replace(',', '.')) : min;
+  const unit = m[3].toLowerCase();
+  const factor = unit.indexOf('jour') === 0 ? 1 : (unit.indexOf('semaine') === 0 ? 7 : 30);
+  return { minDays: min * factor, maxDays: max * factor, min, max, unit };
+}
+
+function buildTherapeuticRangesNotesHtml(treatments, treatmentFilterId) {
+  const list = Array.isArray(treatments) ? treatments : [];
+  const scoped = (treatmentFilterId && treatmentFilterId !== 'all')
+    ? list.filter(t => t.id === treatmentFilterId)
+    : list;
+  const lines = [];
+
+  scoped.forEach(t => {
+    const parts = [];
+    if (t.onsetRange) {
+      const onset = parseTherapeuticRangeToDays(t.onsetRange);
+      parts.push(onset
+        ? `latence ${t.onsetRange} (≈ ${onset.minDays}${onset.maxDays !== onset.minDays ? '-' + onset.maxDays : ''} j)`
+        : `latence ${t.onsetRange}`);
+    }
+    if (t.optimalRange) {
+      const opt = parseTherapeuticRangeToDays(t.optimalRange);
+      parts.push(opt
+        ? `plateau ${t.optimalRange} (≈ ${opt.minDays}${opt.maxDays !== opt.minDays ? '-' + opt.maxDays : ''} j)`
+        : `plateau ${t.optimalRange}`);
+    }
+    if (parts.length > 0) lines.push(`${t.name} : ${parts.join(' • ')}`);
+  });
+
+  if (lines.length === 0) return '';
+  return `<p><strong>Latence & plateau thérapeutiques :</strong> ${lines.join(' ; ')}.</p>`;
+}
+
 function buildPharmacokineticNotesHtml(insights) {
   const notes = [
     `Lecture : la courbe pleine suit la saturation plasmatique estimée (élimination k = 0,5 par jour) calculée à partir des prises validées. La ligne pointillée verte marque le seuil d'équilibre visé (75 %).`,
@@ -418,7 +457,7 @@ function renderPharmacokineticChart(logs, targetSvgId = 'pharmacokineticSvg', is
   if (legendEl) legendEl.innerHTML = buildPharmacokineticLegendHtml();
 
   const notesEl = document.getElementById(isFullscreen ? 'pkFullscreenNotes' : 'pkChartNotes');
-  if (notesEl) notesEl.innerHTML = buildPharmacokineticNotesHtml(insights);
+  if (notesEl) notesEl.innerHTML = buildPharmacokineticNotesHtml(insights) + buildTherapeuticRangesNotesHtml(treatments, treatmentFilterId);
 
   // Mise à jour des métriques synthétiques
   const avgPct = insights.avgPct;

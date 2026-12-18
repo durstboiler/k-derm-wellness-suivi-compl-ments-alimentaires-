@@ -7,6 +7,9 @@ let wizardTreatmentsBuffer = [];
 let wizardFactorsBuffer = [];
 let wizardIntakeBlocks = [];
 let editingTreatmentTarget = null; // null | { context: 'wizard'|'manager', index?: number, id?: string }
+let infoWeekMode = 'calendar';
+let infoWeekDays = [1, 2, 3, 4, 5, 6, 7];
+let infoIntervalDays = 1;
 
 const DEFAULT_PROFILE_FACTORS = [
   { id: 'f-1', label: 'Qualité du Sommeil', category: 'favorite', defaultValue: 7, colorIndex: 0, evalType: 'score', weekMode: 'calendar', weekDays: [1, 2, 3, 4, 5, 6, 7], intervalDays: 1 },
@@ -101,6 +104,28 @@ function toggleWizardStockFields(enabled) {
   const group = document.getElementById('wtStockFieldsGroup');
   if (!group) return;
   group.classList.toggle('hidden', !enabled);
+}
+
+function toggleWizardNoteField(enabled) {
+  const group = document.getElementById('wtNoteGroup');
+  if (!group) return;
+  group.classList.toggle('hidden', !enabled);
+  if (!enabled) {
+    const noteField = document.getElementById('wtNote');
+    if (noteField) noteField.value = '';
+  }
+}
+
+function showTreatmentAddForm() {
+  document.getElementById('infoEditorCard')?.classList.add('hidden');
+  document.getElementById('sharedTreatmentEditorCard')?.classList.remove('hidden');
+  resetTreatmentEditorForm();
+}
+
+function showInformationAddForm() {
+  document.getElementById('sharedTreatmentEditorCard')?.classList.add('hidden');
+  document.getElementById('infoEditorCard')?.classList.remove('hidden');
+  resetInformationEditorForm();
 }
 
 function mountTreatmentEditorIn(targetMountId) {
@@ -375,9 +400,9 @@ async function resetTreatmentEditorForm() {
   editingTreatmentTarget = null;
 
   const heading = document.getElementById('wtFormHeading');
-  if (heading) heading.innerText = 'Ajouter un complément';
+  if (heading) heading.innerText = 'Ajouter un traitement';
   const submitBtn = document.getElementById('btnSubmitTreatmentForm');
-  if (submitBtn) submitBtn.innerText = '+ Enregistrer ce complément';
+  if (submitBtn) submitBtn.innerText = '+ Enregistrer ce traitement';
   const cancelBtn = document.getElementById('btnCancelTreatmentEdit');
   if (cancelBtn) cancelBtn.classList.add('hidden');
 
@@ -415,6 +440,12 @@ async function resetTreatmentEditorForm() {
   const rangesChk = document.getElementById('wtShowTherapeuticRanges');
   if (rangesChk) rangesChk.checked = false;
   toggleWizardTherapeuticFields(false);
+
+  const noteChk = document.getElementById('wtNoteEnabled');
+  if (noteChk) noteChk.checked = false;
+  const noteField = document.getElementById('wtNote');
+  if (noteField) noteField.value = '';
+  toggleWizardNoteField(false);
 }
 
 function parseRangeString(rangeStr) {
@@ -488,6 +519,16 @@ async function populateTreatmentEditorForm(treatment, targetMeta) {
   const rangesChk = document.getElementById('wtShowTherapeuticRanges');
   if (rangesChk) rangesChk.checked = hasRanges;
   toggleWizardTherapeuticFields(hasRanges);
+
+  const hasNote = !!(treatment.note || treatment.noteEnabled);
+  const noteChk = document.getElementById('wtNoteEnabled');
+  if (noteChk) noteChk.checked = hasNote;
+  const noteField = document.getElementById('wtNote');
+  if (noteField) noteField.value = treatment.note || '';
+  toggleWizardNoteField(hasNote);
+
+  document.getElementById('infoEditorCard')?.classList.add('hidden');
+  document.getElementById('sharedTreatmentEditorCard')?.classList.remove('hidden');
 
   document.getElementById('sharedTreatmentEditorCard')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
@@ -627,15 +668,18 @@ async function updateWizardUI() {
     nextBtn.innerText = 'Suivant';
   } else if (wizardCurrentStep === 2) {
     mountTreatmentEditorIn('wizardStep2FormMount');
+    document.getElementById('sharedTreatmentEditorCard')?.classList.remove('hidden');
+    document.getElementById('infoEditorCard')?.classList.add('hidden');
     await resetTreatmentEditorForm();
     document.getElementById('wizardStep2').classList.remove('hidden');
-    document.getElementById('wizardSubtitle').innerText = 'Étape 2 sur 3 : Traitements & Compléments';
+    document.getElementById('wizardSubtitle').innerText = 'Étape 2 sur 3 : Traitements & informations';
     d2.className = 'w-2.5 h-2.5 rounded-full btn-primary';
     prevBtn.disabled = false;
     nextBtn.innerText = 'Suivant';
     renderWizardStep2TreatmentsList();
   } else if (wizardCurrentStep === 3) {
     mountTreatmentEditorIn('managerFormMount');
+    document.getElementById('sharedTreatmentEditorCard')?.classList.add('hidden');
     document.getElementById('wizardStep3').classList.remove('hidden');
     document.getElementById('wizardSubtitle').innerText = 'Étape 3 sur 3 : Facteurs de Suivis santé';
     d3.className = 'w-2.5 h-2.5 rounded-full btn-primary';
@@ -652,7 +696,10 @@ async function openTreatmentsManagerModal() {
     return;
   }
   mountTreatmentEditorIn('managerFormMount');
+  document.getElementById('sharedTreatmentEditorCard')?.classList.add('hidden');
+  document.getElementById('infoEditorCard')?.classList.add('hidden');
   await resetTreatmentEditorForm();
+  resetInformationEditorForm();
   await renderWizardTreatmentsList();
   document.getElementById('treatmentsManagerModal')?.classList.remove('hidden');
 }
@@ -869,6 +916,7 @@ function buildTreatmentCardElement(t, onClickEditFn, onClickRemoveFn) {
     : '';
   const onsetHtml = t.onsetRange ? `<div class="text-[10px] theme-text-subtle">Latence thérapeutique : ${t.onsetRange}</div>` : '';
   const optimalHtml = t.optimalRange ? `<div class="text-[10px] theme-text-subtle">Plateau thérapeutique : ${t.optimalRange}</div>` : '';
+  const noteHtml = t.note ? `<div class="text-[10px] theme-text-subtle">Note : ${t.note}</div>` : '';
 
   const infoDiv = document.createElement('div');
   infoDiv.className = 'pr-2 flex-1 cursor-pointer hover:opacity-80 transition';
@@ -881,6 +929,7 @@ function buildTreatmentCardElement(t, onClickEditFn, onClickRemoveFn) {
     ${stockHtml}
     ${onsetHtml}
     ${optimalHtml}
+    ${noteHtml}
     <div class="text-[10px] theme-text-subtle">Horaires : ${formatTreatmentSlotsSummary(t)}</div>
   `;
 
@@ -924,14 +973,49 @@ function renderWizardStep2TreatmentsList() {
   });
 }
 
+function formatInformationScheduleSummary(info) {
+  const time = info.time || '';
+  if (info.weekMode === 'interval') {
+    const step = parseInt(info.intervalDays, 10) || 1;
+    const opt = INTAKE_INTERVAL_OPTIONS.find(o => o.days === step);
+    return `${opt ? opt.label : 'Tous les ' + step + ' jours'}${time ? ' • ⏰ ' + time : ''}`;
+  }
+  const days = normalizeWeekDays(info.weekDays);
+  const labels = WEEK_DAY_LABELS.filter(d => days.includes(d.iso)).map(d => d.short).join(' ');
+  return `${labels || 'Tous les jours'}${time ? ' • ⏰ ' + time : ''}`;
+}
+
+function buildInformationCardElement(info, onRemoveFn) {
+  const item = document.createElement('div');
+  item.className = 'flex items-start justify-between p-2 rounded-lg theme-inner theme-border text-xs';
+  const noteHtml = info.note ? `<div class="text-[10px] theme-text-subtle">${info.note}</div>` : '';
+  const infoDiv = document.createElement('div');
+  infoDiv.className = 'pr-2 flex-1';
+  infoDiv.innerHTML = `
+    <span class="font-bold theme-text-heading">🗒️ ${info.title || 'Information'}</span>
+    ${noteHtml}
+    <div class="text-[10px] theme-text-subtle">Notification : ${formatInformationScheduleSummary(info)}</div>
+  `;
+  const delBtn = document.createElement('button');
+  delBtn.type = 'button';
+  delBtn.className = 'badge-status-danger px-2 py-1 font-semibold flex-shrink-0';
+  delBtn.innerText = 'Retirer';
+  delBtn.onclick = onRemoveFn;
+  item.appendChild(infoDiv);
+  item.appendChild(delBtn);
+  return item;
+}
+
 async function renderWizardTreatmentsList() {
   const container = document.getElementById('wizardTreatmentList');
   if (!container) return;
   container.innerHTML = '';
 
   const treatments = await getProfileTreatments();
-  if (treatments.length === 0) {
-    container.innerHTML = `<div class="theme-inner p-2.5 theme-border text-[11px] theme-text-subtle">Aucun complément enregistré pour ce profil. Utilisez le formulaire ci-dessous pour en ajouter.</div>`;
+  const informations = (typeof getProfileInformations === 'function') ? await getProfileInformations() : [];
+
+  if (treatments.length === 0 && informations.length === 0) {
+    container.innerHTML = `<div class="theme-inner p-2.5 theme-border text-[11px] theme-text-subtle">Aucun élément enregistré pour ce profil. Utilisez les boutons « Ajouter » ci-dessous.</div>`;
     return;
   }
 
@@ -943,6 +1027,106 @@ async function renderWizardTreatmentsList() {
     );
     container.appendChild(card);
   });
+
+  informations.forEach((info) => {
+    const card = buildInformationCardElement(info, () => removeInformationFromManager(info.id));
+    container.appendChild(card);
+  });
+}
+
+function resetInformationEditorForm() {
+  const titleInput = document.getElementById('infoTitle');
+  const noteInput = document.getElementById('infoNote');
+  const timeInput = document.getElementById('infoTime');
+  if (titleInput) titleInput.value = '';
+  if (noteInput) noteInput.value = '';
+  if (timeInput) timeInput.value = '09:00';
+  infoWeekMode = 'calendar';
+  infoWeekDays = [1, 2, 3, 4, 5, 6, 7];
+  infoIntervalDays = 1;
+  renderInformationWeekControls();
+}
+
+function toggleInformationWeekMode() {
+  infoWeekMode = infoWeekMode === 'interval' ? 'calendar' : 'interval';
+  renderInformationWeekControls();
+}
+
+function toggleInformationWeekDay(isoDay) {
+  const day = parseInt(isoDay, 10);
+  if (isNaN(day)) return;
+  const next = infoWeekDays.includes(day) ? infoWeekDays.filter(d => d !== day) : [...infoWeekDays, day];
+  infoWeekDays = normalizeWeekDays(next.length > 0 ? next : [day]);
+  infoWeekMode = 'calendar';
+  renderInformationWeekControls();
+}
+
+function onInformationIntervalChange(value) {
+  infoIntervalDays = parseInt(value, 10) || 1;
+}
+
+function renderInformationWeekControls() {
+  const container = document.getElementById('infoWeekControls');
+  const btnCal = document.getElementById('infoWeekModeCalendar');
+  const btnInt = document.getElementById('infoWeekModeInterval');
+  if (btnCal) btnCal.className = `px-2 py-0.5 rounded-full ${infoWeekMode === 'calendar' ? 'btn-primary' : 'theme-text-subtle'}`;
+  if (btnInt) btnInt.className = `px-2 py-0.5 rounded-full ${infoWeekMode === 'interval' ? 'btn-primary' : 'theme-text-subtle'}`;
+  if (!container) return;
+
+  if (infoWeekMode === 'interval') {
+    container.innerHTML = `
+      <select onchange="onInformationIntervalChange(this.value)" class="w-full px-2.5 py-1.5 input-theme text-xs">
+        ${INTAKE_INTERVAL_OPTIONS.map(opt => `<option value="${opt.days}" ${infoIntervalDays === opt.days ? 'selected' : ''}>${opt.label}</option>`).join('')}
+      </select>
+    `;
+    return;
+  }
+
+  container.innerHTML = `
+    <div class="flex flex-wrap gap-1 w-full">
+      ${WEEK_DAY_LABELS.map(day => {
+        const isOn = infoWeekDays.includes(day.iso);
+        return `<button type="button" onclick="toggleInformationWeekDay(${day.iso})"
+                  class="flex-1 min-w-[44px] px-2 py-1 rounded-lg text-[10px] font-semibold text-center whitespace-nowrap transition ${isOn ? 'btn-primary' : 'btn-secondary'}">${day.short}</button>`;
+      }).join('')}
+    </div>
+  `;
+}
+
+async function submitInformationEditorForm() {
+  const title = (document.getElementById('infoTitle')?.value || '').trim();
+  const note = (document.getElementById('infoNote')?.value || '').trim();
+  const time = document.getElementById('infoTime')?.value || '';
+  if (!title) {
+    alert("Indiquez le titre de l'information.");
+    return;
+  }
+  if (!time) {
+    alert("Indiquez l'heure d'affichage de la notification.");
+    return;
+  }
+  if (!activeProfileId) return;
+
+  const info = {
+    id: `${activeProfileId}_i-${Date.now()}`,
+    profileId: activeProfileId,
+    title,
+    note,
+    weekMode: infoWeekMode === 'interval' ? 'interval' : 'calendar',
+    weekDays: normalizeWeekDays(infoWeekDays),
+    intervalDays: parseInt(infoIntervalDays, 10) || 1,
+    time
+  };
+
+  await dbPut('informations', info);
+  window.AppLogger?.info('wizard.js::submitInformationEditorForm', 'Information ajoutée', { id: info.id, title });
+  resetInformationEditorForm();
+  await renderWizardTreatmentsList();
+}
+
+async function removeInformationFromManager(infoId) {
+  await dbDelete('informations', infoId);
+  await renderWizardTreatmentsList();
 }
 
 function readTreatmentDataFromEditorForm() {
@@ -1025,6 +1209,9 @@ function readTreatmentDataFromEditorForm() {
     document.getElementById('wtOptimalUnit').value
   );
 
+  const noteEnabled = !!document.getElementById('wtNoteEnabled')?.checked;
+  const noteValue = noteEnabled ? ((document.getElementById('wtNote')?.value) || '').trim() : '';
+
   return {
     name,
     form,
@@ -1036,6 +1223,8 @@ function readTreatmentDataFromEditorForm() {
     stockThreshold,
     onsetRange,
     optimalRange,
+    noteEnabled,
+    note: noteValue,
     slots: allSlots,
     slotHours
   };
@@ -1264,6 +1453,13 @@ async function deleteProfile(profileId) {
     const allLogs = await dbGetAll('dailyLogs');
     for (const l of allLogs) {
       if (l.profileId === profileId) await dbDelete('dailyLogs', l.id);
+    }
+
+    if (dbInstance && dbInstance.objectStoreNames.contains('informations')) {
+      const allInfos = await dbGetAll('informations');
+      for (const inf of allInfos) {
+        if (inf.profileId === profileId) await dbDelete('informations', inf.id);
+      }
     }
 
     window.AppLogger?.warn('wizard.js::deleteProfile', 'Profil supprimé', { profileId, name: profile.name });

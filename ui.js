@@ -1552,6 +1552,20 @@ function isWithinTwoMinuteCatchupWindow(scheduledHHMM, nowMinutes) {
   return diff >= 0 && diff <= 2;
 }
 
+function isInformationScheduledToday(info, nowDate, isoWeekday) {
+  if (!info) return false;
+  if (info.weekMode === 'interval') {
+    const step = parseInt(info.intervalDays, 10) || 1;
+    if (step <= 1) return true;
+    const dayIndex = Math.floor(new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate()).getTime() / 86400000);
+    return (dayIndex % step) === 0;
+  }
+  const days = (Array.isArray(info.weekDays) && info.weekDays.length > 0)
+    ? info.weekDays.map(d => parseInt(d, 10)).filter(d => !isNaN(d) && d >= 1 && d <= 7)
+    : [1, 2, 3, 4, 5, 6, 7];
+  return days.includes(isoWeekday);
+}
+
 function startScheduledReminderChecker() {
   setInterval(async () => {
     if (!activeProfileId || !dbInstance) return;
@@ -1627,6 +1641,26 @@ function startScheduledReminderChecker() {
         .map(({ treatment, dose }) => `${treatment.name} : ${dose.qty} ${dose.unit}`)
         .join(' | ');
       await sendNativePhoneNotification(title, body, hourKey, `Prise programmée à ${hourKey}`);
+    }
+
+    // 3. Informations programmées (titre + note)
+    if (typeof getProfileInformations === 'function') {
+      const informations = await getProfileInformations();
+      const isoWeekday = now.getDay() === 0 ? 7 : now.getDay();
+
+      for (const info of informations) {
+        const infoTime = info.time || '';
+        if (!isWithinTwoMinuteCatchupWindow(infoTime, nowMinutes)) continue;
+        if (!isInformationScheduledToday(info, now, isoWeekday)) continue;
+
+        const dedupInfo = `${activeProfileId}_${todayIso}_info_${info.id}_${infoTime}`;
+        if (firedRemindersSession.has(dedupInfo)) continue;
+        firedRemindersSession.add(dedupInfo);
+
+        const title = info.title || 'Information';
+        const body = info.note || '';
+        await sendNativePhoneNotification(title, body, 'info', title, true);
+      }
     }
   }, 15000);
 }
@@ -1752,6 +1786,9 @@ async function openTreatmentDetailModal(treatmentId) {
   const optimalRow = treatment.optimalRange
     ? `<div class="theme-text-muted">Plateau thérapeutique : <span class="theme-text-heading font-semibold">${treatment.optimalRange}</span></div>`
     : '';
+  const noteRow = treatment.note
+    ? `<div class="theme-text-muted">Note : <span class="theme-text-heading font-semibold">${treatment.note}</span></div>`
+    : '';
 
   content.innerHTML = `
     <div class="theme-inner p-3 theme-border space-y-1">
@@ -1761,6 +1798,7 @@ async function openTreatmentDetailModal(treatmentId) {
       <div class="theme-text-muted">Créneaux / Horaires : <span class="theme-text-heading font-semibold">${treatment.slots.join(', ')}</span></div>
       ${onsetRow}
       ${optimalRow}
+      ${noteRow}
     </div>
     <div class="theme-inner p-3 theme-border space-y-1">
       <div class="flex justify-between">
