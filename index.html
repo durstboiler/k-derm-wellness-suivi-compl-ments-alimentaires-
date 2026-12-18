@@ -29,9 +29,9 @@
         </div>
       </div>
       
-      <span class="text-xs font-semibold uppercase tracking-widest theme-text-muted mb-1">Espace Sérénité</span>
+      <span class="text-xs font-semibold tracking-wide theme-text-muted mb-1">Assistant de suivi santé & traitement.</span>
       <h2 class="text-2xl font-bold theme-text-heading tracking-tight" id="splashName">Bonjour</h2>
-      <p class="text-xs theme-text-subtle mt-2 max-w-xs font-light">Prenons un instant doux pour prendre soin de votre équilibre quotidien.</p>
+      <p class="text-xs theme-text-subtle mt-2 max-w-xs font-light">Prenons un instant pour prendre soin de votre équilibre quotidien.</p>
     </div>
   </div>
 
@@ -563,6 +563,9 @@
         <button type="button" id="btnSettingsTabGeneral" onclick="switchSettingsTab('general')" class="px-3 py-1.5 rounded-lg btn-primary text-xs font-semibold">
           Général
         </button>
+        <button type="button" id="btnSettingsTabAppearance" onclick="switchSettingsTab('appearance')" class="px-3 py-1.5 rounded-lg btn-secondary text-xs font-semibold">
+          🎨 Apparence
+        </button>
         <button type="button" id="btnSettingsTabDebug" onclick="switchSettingsTab('debug')" class="px-3 py-1.5 rounded-lg btn-secondary text-xs font-semibold hidden">
           🛠️ Débogage
         </button>
@@ -621,11 +624,37 @@
           </button>
         </section>
 
-        <!-- 3. GESTION DES THÈMES & CONFORT VISUEL -->
+        <!-- 3. DÉBOGAGE -->
+        <section class="theme-inner p-3 theme-border space-y-3">
+          <h3 class="font-bold theme-text-heading uppercase tracking-wider text-[11px]">Débogage</h3>
+          <div class="flex items-center justify-between">
+            <div>
+              <span class="theme-text-muted font-medium block">Mode débogage</span>
+              <span class="text-[10px] theme-text-subtle">Affiche l'onglet de test notification et maintien d'écran</span>
+            </div>
+            <input type="checkbox" id="chkDebugMode" onchange="toggleDebugMode(this.checked)" class="theme-checkbox">
+          </div>
+        </section>
+
+        <!-- 4. ZONE DE DANGER -->
+        <section class="p-3 badge-box-danger flex items-center justify-between">
+          <div>
+            <div class="font-bold text-[11px]">Remise à zéro complète</div>
+            <div class="text-[10px] opacity-80">Purge l'ensemble de la base IndexedDB</div>
+          </div>
+          <button onclick="purgeEntireDatabase()" class="px-3 py-1.5 btn-danger font-bold text-xs">
+            Purger
+          </button>
+        </section>
+
+      </div>
+
+      <!-- Onglet Apparence -->
+      <div id="settingsTabAppearance" class="p-4 overflow-y-auto flex-1 space-y-4 hidden">
         <section class="theme-inner p-3 theme-border space-y-3">
           <h3 class="font-bold theme-text-heading uppercase tracking-wider text-[11px]">Univers Visuel & Confort de Lecture</h3>
-          
-          <!-- Sélecteur des 4 univers de couleurs -->
+
+          <!-- Sélecteur des univers de couleurs -->
           <div class="space-y-1.5">
             <span class="theme-text-muted font-medium text-[11px] block">Palette chromatique :</span>
             <div class="grid grid-cols-2 gap-2" id="paletteSelectionGroup">
@@ -675,7 +704,7 @@
           <!-- Bascule d'ambiance Clair / Sombre -->
           <div class="flex items-center justify-between pt-2 theme-border-t">
             <div>
-              <span class="theme-text-muted font-medium block">Luminosité</span>
+              <span class="theme-text-muted font-medium block">Ambiance</span>
               <span class="text-[10px] theme-text-subtle" id="currentThemeLabel">Crépuscule Pêche & Cacao Poudré</span>
             </div>
             <button id="btnToggleTheme" onclick="toggleTheme()" class="px-3 py-1.5 btn-secondary text-xs font-semibold flex items-center space-x-1.5">
@@ -703,26 +732,52 @@
             <input type="checkbox" id="chkHighContrast" onchange="toggleHighContrast(this.checked)" class="theme-checkbox">
           </div>
 
-          <div class="flex items-center justify-between pt-2 theme-border-t">
+          <!-- Réglages fins : luminosité, contraste, teinte, saturation -->
+          <div class="pt-2 theme-border-t space-y-2.5">
+            <span class="theme-text-muted font-medium text-[11px] block">Réglages fins de l'affichage :</span>
+
             <div>
-              <span class="theme-text-muted font-medium block">Débogage</span>
-              <span class="text-[10px] theme-text-subtle">Affiche l'onglet de test notification et maintien d'écran</span>
+              <div class="flex items-center justify-between mb-1">
+                <span class="theme-text-muted">Luminosité</span>
+                <span id="lblBrightness" class="font-bold theme-text-muted text-[11px]">100 %</span>
+              </div>
+              <input type="range" id="rngBrightness" min="60" max="140" step="1" value="100" oninput="onAppearanceSliderChange('brightness', this.value)" class="w-full h-2 theme-surface rounded-lg appearance-none cursor-pointer theme-checkbox">
             </div>
-            <input type="checkbox" id="chkDebugMode" onchange="toggleDebugMode(this.checked)" class="theme-checkbox">
+
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <span class="theme-text-muted">Contraste</span>
+                <span id="lblContrast" class="font-bold theme-text-muted text-[11px]">100 %</span>
+              </div>
+              <input type="range" id="rngContrast" min="60" max="140" step="1" value="100" oninput="onAppearanceSliderChange('contrast', this.value)" class="w-full h-2 theme-surface rounded-lg appearance-none cursor-pointer theme-checkbox">
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <span class="theme-text-muted">Teinte</span>
+                <span id="lblHue" class="font-bold theme-text-muted text-[11px]">0°</span>
+              </div>
+              <input type="range" id="rngHue" min="-180" max="180" step="1" value="0" oninput="onAppearanceSliderChange('hue', this.value)" class="w-full h-2 theme-surface rounded-lg appearance-none cursor-pointer theme-checkbox">
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <span class="theme-text-muted">Saturation</span>
+                <span id="lblSaturation" class="font-bold theme-text-muted text-[11px]">100 %</span>
+              </div>
+              <input type="range" id="rngSaturation" min="0" max="200" step="1" value="100" oninput="onAppearanceSliderChange('saturation', this.value)" class="w-full h-2 theme-surface rounded-lg appearance-none cursor-pointer theme-checkbox">
+            </div>
+          </div>
+
+          <!-- Enregistrer un thème personnalisé -->
+          <div class="pt-2 theme-border-t space-y-2">
+            <span class="theme-text-muted font-medium text-[11px] block">Enregistrer ce thème :</span>
+            <div class="flex space-x-2">
+              <input type="text" id="customThemeNameInput" placeholder="Nom du thème (ex: Nuit douce)" class="flex-1 px-3 py-1.5 input-theme text-xs">
+              <button type="button" onclick="saveCurrentCustomTheme()" class="px-3 py-1.5 btn-primary text-xs font-bold">Enregistrer</button>
+            </div>
           </div>
         </section>
-
-        <!-- 4. ZONE DE DANGER -->
-        <section class="p-3 badge-box-danger flex items-center justify-between">
-          <div>
-            <div class="font-bold text-[11px]">Remise à zéro complète</div>
-            <div class="text-[10px] opacity-80">Purge l'ensemble de la base IndexedDB</div>
-          </div>
-          <button onclick="purgeEntireDatabase()" class="px-3 py-1.5 btn-danger font-bold text-xs">
-            Purger
-          </button>
-        </section>
-
       </div>
 
       <!-- Onglet Débogage -->

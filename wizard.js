@@ -161,11 +161,11 @@ function toggleWizardTherapeuticFields(enabled) {
 function buildWeekCalendarHtml(blk, idx) {
   const selected = normalizeWeekDays(blk.weekDays);
   return `
-    <div class="flex flex-wrap gap-1">
+    <div class="flex flex-wrap gap-1 w-full">
       ${WEEK_DAY_LABELS.map(day => {
         const isOn = selected.includes(day.iso);
         return `<button type="button" onclick="toggleIntakeBlockWeekDay(${idx}, ${day.iso})"
-                  class="px-2 py-1 rounded-lg text-[10px] font-semibold transition ${isOn ? 'btn-primary' : 'btn-secondary'}">${day.short}</button>`;
+                  class="flex-1 min-w-[44px] px-2 py-1 rounded-lg text-[10px] font-semibold text-center whitespace-nowrap transition ${isOn ? 'btn-primary' : 'btn-secondary'}">${day.short}</button>`;
       }).join('')}
     </div>
   `;
@@ -674,11 +674,11 @@ function renderWizardFactorsList() {
       ? `<select onchange="updateWizardFactorIntervalDays(${idx}, this.value)" class="w-full px-2 py-1 input-theme text-[10px]">
           ${INTAKE_INTERVAL_OPTIONS.map(opt => `<option value="${opt.days}" ${intervalDays === opt.days ? 'selected' : ''}>${opt.label}</option>`).join('')}
         </select>`
-      : `<div class="flex flex-wrap gap-1">
+      : `<div class="flex flex-wrap gap-1 w-full">
           ${WEEK_DAY_LABELS.map(day => {
             const isOn = weekDays.includes(day.iso);
             return `<button type="button" onclick="toggleWizardFactorWeekDay(${idx}, ${day.iso})"
-                      class="px-2 py-0.5 rounded-lg text-[10px] font-semibold transition ${isOn ? 'btn-primary' : 'btn-secondary'}">${day.short}</button>`;
+                      class="flex-1 min-w-[44px] px-2 py-1 rounded-lg text-[10px] font-semibold text-center whitespace-nowrap transition ${isOn ? 'btn-primary' : 'btn-secondary'}">${day.short}</button>`;
           }).join('')}
         </div>`;
 
@@ -698,15 +698,16 @@ function renderWizardFactorsList() {
     const inputModeBlockHtml = evalType !== 'notify' ? '' : `
       <div class="flex items-center justify-between space-x-2">
         <span class="text-[10px] theme-text-muted">Saisie</span>
-        <button type="button" onclick="toggleWizardFactorInputMode(${idx})" class="px-1 py-0.5 rounded-full theme-inner theme-border flex items-center space-x-1 text-[10px] font-semibold transition">
-          <span class="px-2 py-0.5 rounded-full ${inputMode === 'number' ? 'btn-primary' : 'theme-text-subtle'}">Chiffre</span>
-          <span class="px-2 py-0.5 rounded-full ${inputMode === 'text' ? 'btn-primary' : 'theme-text-subtle'}">Texte</span>
+        <button type="button" onclick="toggleWizardFactorInputMode(${idx})" class="px-2 py-1 rounded-full theme-inner theme-border flex items-center space-x-1 text-xs font-semibold transition">
+          <span class="px-4 py-1.5 rounded-full ${inputMode === 'number' ? 'btn-primary' : 'theme-text-subtle'}">Chiffre</span>
+          <span class="px-4 py-1.5 rounded-full ${inputMode === 'text' ? 'btn-primary' : 'theme-text-subtle'}">Texte</span>
         </button>
       </div>
     `;
 
     const row = document.createElement('div');
     row.className = `p-2 rounded-lg theme-inner theme-border factor-color-${colorIdx} text-xs space-y-1.5`;
+    row.setAttribute('data-factor-id', f.id);
     row.innerHTML = `
       <div class="flex items-center justify-between space-x-2">
         <div class="flex items-center space-x-2 flex-1">
@@ -739,9 +740,14 @@ function renderWizardFactorsList() {
 }
 
 function updateWizardFactorCategory(index, cat) {
-  if (wizardFactorsBuffer[index]) {
-    wizardFactorsBuffer[index].category = cat;
-    renderWizardFactorsList();
+  const f = wizardFactorsBuffer[index];
+  if (!f) return;
+  f.category = cat === 'occasional' ? 'occasional' : 'favorite';
+  renderWizardFactorsList();
+  const cards = document.querySelectorAll('#wizardFactorsList [data-factor-id]');
+  const card = Array.from(cards).find(el => el.getAttribute('data-factor-id') === String(f.id));
+  if (card) {
+    card.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 }
 

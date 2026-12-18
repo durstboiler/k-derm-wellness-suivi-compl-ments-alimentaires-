@@ -120,6 +120,9 @@ async function initApp() {
   if (settings?.highContrast) {
     document.body.classList.add('high-contrast');
   }
+  if (typeof loadAppearanceFromSettings === 'function') {
+    loadAppearanceFromSettings(settings);
+  }
   if (settings?.debugMode) {
     await toggleDebugMode(true, false);
   }

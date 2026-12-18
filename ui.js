@@ -106,6 +106,145 @@ async function toggleHighContrast(enabled) {
   await dbPut('settings', settings);
 }
 
+let appearanceState = { brightness: 100, contrast: 100, hue: 0, saturation: 100 };
+
+function applyAppearanceFilters() {
+  const b = Number(appearanceState.brightness) || 100;
+  const c = Number(appearanceState.contrast) || 100;
+  const h = Number(appearanceState.hue) || 0;
+  const s = Number(appearanceState.saturation) || 100;
+  const isNeutral = (b === 100 && c === 100 && h === 0 && s === 100);
+  const filterValue = isNeutral ? '' : `brightness(${b}%) contrast(${c}%) hue-rotate(${h}deg) saturate(${s}%)`;
+
+  Array.from(document.body.children).forEach(el => {
+    if (!el || el.tagName === 'SCRIPT') return;
+    el.style.filter = filterValue;
+  });
+}
+
+function refreshAppearanceLabels() {
+  const lblB = document.getElementById('lblBrightness');
+  const lblC = document.getElementById('lblContrast');
+  const lblH = document.getElementById('lblHue');
+  const lblS = document.getElementById('lblSaturation');
+  if (lblB) lblB.innerText = `${appearanceState.brightness} %`;
+  if (lblC) lblC.innerText = `${appearanceState.contrast} %`;
+  if (lblH) lblH.innerText = `${appearanceState.hue}°`;
+  if (lblS) lblS.innerText = `${appearanceState.saturation} %`;
+}
+
+function refreshAppearanceControls() {
+  const setVal = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.value = val;
+  };
+  setVal('rngBrightness', appearanceState.brightness);
+  setVal('rngContrast', appearanceState.contrast);
+  setVal('rngHue', appearanceState.hue);
+  setVal('rngSaturation', appearanceState.saturation);
+  refreshAppearanceLabels();
+}
+
+function loadAppearanceFromSettings(settings) {
+  const a = (settings && settings.appearance) || {};
+  appearanceState = {
+    brightness: a.brightness ?? 100,
+    contrast: a.contrast ?? 100,
+    hue: a.hue ?? 0,
+    saturation: a.saturation ?? 100
+  };
+  applyAppearanceFilters();
+}
+
+async function persistAppearanceSettings() {
+  const settings = (await dbGet('settings', 'app_settings')) || { key: 'app_settings' };
+  settings.appearance = { ...appearanceState };
+  await dbPut('settings', settings);
+}
+
+function onAppearanceSliderChange(key, rawValue) {
+  const val = parseInt(rawValue, 10);
+  if (isNaN(val)) return;
+  appearanceState[key] = val;
+  refreshAppearanceLabels();
+  applyAppearanceFilters();
+  persistAppearanceSettings();
+}
+
+function renderCustomThemeButtons(themes) {
+  const group = document.getElementById('paletteSelectionGroup');
+  if (!group) return;
+  group.querySelectorAll('[data-custom-theme]').forEach(el => el.remove());
+  (themes || []).forEach(t => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.setAttribute('data-custom-theme', t.id);
+    btn.className = 'p-2.5 rounded-xl btn-secondary text-left transition flex items-center justify-between';
+    btn.innerHTML = `
+      <div>
+        <div class="font-bold text-xs theme-text-heading">🎨 ${t.name}</div>
+        <div class="text-[9px] theme-text-subtle">Thème personnalisé</div>
+      </div>
+    `;
+    btn.onclick = () => applyCustomTheme(t.id);
+    group.appendChild(btn);
+  });
+}
+
+async function applyCustomTheme(themeId) {
+  const settings = (await dbGet('settings', 'app_settings')) || { key: 'app_settings' };
+  const list = Array.isArray(settings.customThemes) ? settings.customThemes : [];
+  const theme = list.find(t => t.id === themeId);
+  if (!theme) return;
+
+  if (theme.palette) {
+    await applyPalette(theme.palette, true);
+  }
+
+  document.body.classList.toggle('light-theme', !!theme.light);
+  updateThemeUI(!!theme.light);
+
+  const a = theme.appearance || {};
+  appearanceState = {
+    brightness: a.brightness ?? 100,
+    contrast: a.contrast ?? 100,
+    hue: a.hue ?? 0,
+    saturation: a.saturation ?? 100
+  };
+  applyAppearanceFilters();
+  refreshAppearanceControls();
+
+  const fresh = (await dbGet('settings', 'app_settings')) || { key: 'app_settings' };
+  fresh.theme = theme.light ? 'light' : 'dark';
+  fresh.palette = theme.palette || fresh.palette || 'peche';
+  fresh.appearance = { ...appearanceState };
+  await dbPut('settings', fresh);
+  renderCustomThemeButtons(fresh.customThemes || []);
+  await refreshDashboard();
+}
+
+async function saveCurrentCustomTheme() {
+  const input = document.getElementById('customThemeNameInput');
+  const name = (input && input.value ? input.value : '').trim();
+  if (!name) {
+    alert('Indiquez un nom pour ce thème.');
+    return;
+  }
+  const settings = (await dbGet('settings', 'app_settings')) || { key: 'app_settings' };
+  if (!Array.isArray(settings.customThemes)) settings.customThemes = [];
+  settings.customThemes.push({
+    id: 'ct-' + Date.now(),
+    name,
+    palette: getCurrentPalette(),
+    light: document.body.classList.contains('light-theme'),
+    appearance: { ...appearanceState }
+  });
+  await dbPut('settings', settings);
+  if (input) input.value = '';
+  renderCustomThemeButtons(settings.customThemes);
+  alert(`Thème « ${name} » enregistré.`);
+}
+
 // --- SPLASH & EN-TÊTE ---
 function showReassuringSplash(profileName, onComplete = null) {
   const splash = document.getElementById('welcomeSplash');
@@ -586,28 +725,31 @@ let wakeLockDesired = false;
 
 function switchSettingsTab(tabName) {
   const genPane = document.getElementById('settingsTabGeneral');
+  const appPane = document.getElementById('settingsTabAppearance');
   const dbgPane = document.getElementById('settingsTabDebug');
   const btnGen = document.getElementById('btnSettingsTabGeneral');
+  const btnApp = document.getElementById('btnSettingsTabAppearance');
   const btnDbg = document.getElementById('btnSettingsTabDebug');
 
   const debugTabVisible = btnDbg ? !btnDbg.classList.contains('hidden') : false;
 
-  if (tabName === 'debug') {
-    if (!debugTabVisible) return;
-    genPane?.classList.add('hidden');
-    dbgPane?.classList.remove('hidden');
-    if (btnGen) btnGen.className = 'px-3 py-1.5 rounded-lg btn-secondary text-xs font-semibold';
-    if (btnDbg) btnDbg.className = 'px-3 py-1.5 rounded-lg btn-primary text-xs font-semibold';
-    updateDebugStatusIndicators();
-  } else {
-    dbgPane?.classList.add('hidden');
-    genPane?.classList.remove('hidden');
-    if (btnGen) btnGen.className = 'px-3 py-1.5 rounded-lg btn-primary text-xs font-semibold';
-    if (btnDbg) {
-      btnDbg.className = 'px-3 py-1.5 rounded-lg btn-secondary text-xs font-semibold';
-      if (!debugTabVisible) btnDbg.classList.add('hidden');
-    }
+  let target = 'general';
+  if (tabName === 'appearance') target = 'appearance';
+  else if (tabName === 'debug' && debugTabVisible) target = 'debug';
+
+  genPane?.classList.toggle('hidden', target !== 'general');
+  appPane?.classList.toggle('hidden', target !== 'appearance');
+  dbgPane?.classList.toggle('hidden', target !== 'debug');
+
+  if (btnGen) btnGen.className = `px-3 py-1.5 rounded-lg text-xs font-semibold ${target === 'general' ? 'btn-primary' : 'btn-secondary'}`;
+  if (btnApp) btnApp.className = `px-3 py-1.5 rounded-lg text-xs font-semibold ${target === 'appearance' ? 'btn-primary' : 'btn-secondary'}`;
+  if (btnDbg) {
+    btnDbg.className = `px-3 py-1.5 rounded-lg text-xs font-semibold ${target === 'debug' ? 'btn-primary' : 'btn-secondary'}`;
+    if (!debugTabVisible) btnDbg.classList.add('hidden');
   }
+
+  if (target === 'debug') updateDebugStatusIndicators();
+  if (target === 'appearance') refreshAppearanceControls();
 }
 
 function updateDebugStatusIndicators() {
@@ -751,6 +893,10 @@ async function openSettingsModal() {
   const chkWl = document.getElementById('chkWakeLock');
   if (chkWl) chkWl.checked = !!settings.wakeLockEnabled || !!screenWakeLockSentinel;
   updateDebugStatusIndicators();
+
+  loadAppearanceFromSettings(settings);
+  refreshAppearanceControls();
+  renderCustomThemeButtons(settings.customThemes || []);
 
   document.getElementById('settingsModal').classList.remove('hidden');
 }
