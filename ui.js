@@ -2,11 +2,17 @@
  * ui.js — Thèmes, rendu du tableau de bord, sliders tactiles, modales & diagnostics
  */
 const THEME_NAMES = {
-  peche: { light: 'Aube Poudrée & Pêche Lactée', dark: 'Crépuscule Pêche & Cacao Poudré' },
-  lin: { light: 'Lin Naturel & Miel Doré', dark: 'Nuit Ambrée & Chêne Fumé' },
-  terracotta: { light: 'Terracotta Pastel & Grès', dark: 'Soirée Toscane & Terre Cuite' },
-  kozo: { light: 'Papier Kozo & Nectar d’Abricot', dark: 'Lanterne Japonaise & Nectar' }
+  bois: { light: 'Bois Clair', dark: 'Bois Nuit' },
+  nature: { light: 'Nature Prairie', dark: 'Nature Nuit' },
+  moderne: { light: 'Moderne Brume', dark: 'Moderne Ardoise' }
 };
+
+const PALETTE_KEYS = ['bois', 'nature', 'moderne'];
+const LEGACY_PALETTES = ['peche', 'lin', 'terracotta', 'kozo'];
+
+function normalizePaletteName(name) {
+  return PALETTE_KEYS.includes(name) ? name : 'bois';
+}
 
 const TIME_SLOTS = [
   { id: 'matin', label: 'Matin (Réveil / Déjeuner)', icon: '🌅' },
@@ -20,10 +26,9 @@ let currentSelectedTreatmentId = null;
 
 // --- THÈMES & CONFORT VISUEL ---
 function getCurrentPalette() {
-  if (document.body.classList.contains('theme-lin')) return 'lin';
-  if (document.body.classList.contains('theme-terracotta')) return 'terracotta';
-  if (document.body.classList.contains('theme-kozo')) return 'kozo';
-  return 'peche';
+  if (document.body.classList.contains('theme-nature')) return 'nature';
+  if (document.body.classList.contains('theme-moderne')) return 'moderne';
+  return 'bois';
 }
 
 function updateThemeUI(isLight) {
@@ -44,11 +49,13 @@ function updateThemeUI(isLight) {
 }
 
 async function applyPalette(paletteName, save = true) {
-  document.body.classList.remove('theme-peche', 'theme-lin', 'theme-terracotta', 'theme-kozo');
-  document.body.classList.add(`theme-${paletteName}`);
+  const targetPalette = normalizePaletteName(paletteName);
+  document.body.classList.remove(...PALETTE_KEYS.map(p => `theme-${p}`));
+  document.body.classList.remove(...LEGACY_PALETTES.map(p => `theme-${p}`));
+  document.body.classList.add(`theme-${targetPalette}`);
 
   document.querySelectorAll('#paletteSelectionGroup button').forEach(btn => {
-    if (btn.getAttribute('data-palette') === paletteName) {
+    if (btn.getAttribute('data-palette') === targetPalette) {
       btn.classList.add('theme-border-strong', 'btn-primary');
       btn.classList.remove('btn-secondary');
     } else {
@@ -62,7 +69,7 @@ async function applyPalette(paletteName, save = true) {
 
   if (save) {
     const settings = (await dbGet('settings', 'app_settings')) || { key: 'app_settings' };
-    settings.palette = paletteName;
+    settings.palette = targetPalette;
     settings.activeCustomThemeId = null;
     settings.appearance = { ...NEUTRAL_APPEARANCE };
     await dbPut('settings', settings);
@@ -131,6 +138,19 @@ function normalizeAppearance(src) {
   };
 }
 
+function buildInverseAppearanceFilter(app) {
+  const b = app.brightness;
+  const c = app.contrast;
+  const h = app.hue;
+  const s = app.saturation;
+  if (b === 100 && c === 100 && h === 0 && s === 100) return 'none';
+  if (s <= 0) return 'none';
+  const invS = (10000 / s).toFixed(2);
+  const invC = (10000 / c).toFixed(2);
+  const invB = (10000 / b).toFixed(2);
+  return `saturate(${invS}%) hue-rotate(${-h}deg) contrast(${invC}%) brightness(${invB}%)`;
+}
+
 function applyAppearanceFilters() {
   const b = appliedAppearance.brightness;
   const c = appliedAppearance.contrast;
@@ -143,6 +163,93 @@ function applyAppearanceFilters() {
     if (!el || el.tagName === 'SCRIPT') return;
     el.style.filter = filterValue;
   });
+
+  document.documentElement.style.setProperty('--appearance-icon-filter', buildInverseAppearanceFilter(appliedAppearance));
+}
+
+let ICON_TEST_REGEX;
+let ICON_SPLIT_REGEX;
+try {
+  ICON_TEST_REGEX = new RegExp('(?:\\p{Extended_Pictographic}|[\\u2190-\\u21FF\\u2300-\\u23FF\\u25A0-\\u25FF\\u2600-\\u27BF\\u2B00-\\u2BFF\\uFE0F\\u200D])', 'u');
+  ICON_SPLIT_REGEX = new RegExp('(?:\\p{Extended_Pictographic}|[\\u2190-\\u21FF\\u2300-\\u23FF\\u25A0-\\u25FF\\u2600-\\u27BF\\u2B00-\\u2BFF\\uFE0F\\u200D])+', 'gu');
+} catch (err) {
+  ICON_TEST_REGEX = /[\u2190-\u21FF\u2300-\u23FF\u25A0-\u25FF\u2600-\u27BF\u2B00-\u2BFF\uFE0F\u200D\uD83C-\uDBFF\uDC00-\uDFFF]/;
+  ICON_SPLIT_REGEX = /[\u2190-\u21FF\u2300-\u23FF\u25A0-\u25FF\u2600-\u27BF\u2B00-\u2BFF\uFE0F\u200D\uD83C-\uDBFF\uDC00-\uDFFF]+/g;
+}
+
+let iconWrapScheduled = false;
+let iconWrapRunning = false;
+
+function canHostIconSpan(textNode) {
+  const parent = textNode.parentElement;
+  if (!parent) return false;
+  const tag = parent.tagName;
+  if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'TEXTAREA' || tag === 'OPTION' || tag === 'TITLE' || tag === 'PRE' || tag === 'CODE') return false;
+  if (parent.classList && parent.classList.contains('appearance-icon')) return false;
+  if (parent.namespaceURI && parent.namespaceURI.indexOf('svg') !== -1) return false;
+  return true;
+}
+
+function wrapIconGlyphs(root) {
+  if (!root) return 0;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+  const targets = [];
+  let node = walker.nextNode();
+  while (node) {
+    if (node.nodeValue && canHostIconSpan(node) && ICON_TEST_REGEX.test(node.nodeValue)) {
+      targets.push(node);
+    }
+    node = walker.nextNode();
+  }
+
+  targets.forEach(textNode => {
+    const text = textNode.nodeValue;
+    const frag = document.createDocumentFragment();
+    let lastIndex = 0;
+    let match;
+    ICON_SPLIT_REGEX.lastIndex = 0;
+    while ((match = ICON_SPLIT_REGEX.exec(text)) !== null) {
+      if (match.index > lastIndex) {
+        frag.appendChild(document.createTextNode(text.slice(lastIndex, match.index)));
+      }
+      const span = document.createElement('span');
+      span.className = 'appearance-icon';
+      span.textContent = match[0];
+      frag.appendChild(span);
+      lastIndex = match.index + match[0].length;
+    }
+    if (lastIndex < text.length) {
+      frag.appendChild(document.createTextNode(text.slice(lastIndex)));
+    }
+    if (textNode.parentNode) textNode.parentNode.replaceChild(frag, textNode);
+  });
+
+  return targets.length;
+}
+
+function startAppearanceIconProtection() {
+  if (!document.body || typeof MutationObserver === 'undefined') return;
+  iconWrapRunning = true;
+  wrapIconGlyphs(document.body);
+  iconWrapRunning = false;
+
+  const observer = new MutationObserver(() => {
+    if (iconWrapRunning || iconWrapScheduled) return;
+    iconWrapScheduled = true;
+    setTimeout(() => {
+      iconWrapScheduled = false;
+      iconWrapRunning = true;
+      wrapIconGlyphs(document.body);
+      iconWrapRunning = false;
+    }, 60);
+  });
+  observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', startAppearanceIconProtection);
+} else {
+  startAppearanceIconProtection();
 }
 
 function refreshAppearanceLabels() {
@@ -246,8 +353,10 @@ async function applyCustomTheme(themeId) {
   const theme = list.find(t => t.id === themeId);
   if (!theme) return;
 
-  document.body.classList.remove('theme-peche', 'theme-lin', 'theme-terracotta', 'theme-kozo');
-  document.body.classList.add(`theme-${theme.palette || 'peche'}`);
+  const customPalette = normalizePaletteName(theme.palette);
+  document.body.classList.remove(...PALETTE_KEYS.map(p => `theme-${p}`));
+  document.body.classList.remove(...LEGACY_PALETTES.map(p => `theme-${p}`));
+  document.body.classList.add(`theme-${customPalette}`);
   document.body.classList.toggle('light-theme', !!theme.light);
   updateThemeUI(!!theme.light);
 
@@ -256,7 +365,7 @@ async function applyCustomTheme(themeId) {
   applyAppearanceFilters();
   refreshAppearanceControls();
 
-  settings.palette = theme.palette || 'peche';
+  settings.palette = customPalette;
   settings.theme = theme.light ? 'light' : 'dark';
   settings.appearance = { ...appliedAppearance };
   settings.activeCustomThemeId = theme.id;

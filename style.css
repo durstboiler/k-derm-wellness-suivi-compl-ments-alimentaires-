@@ -1,4 +1,539 @@
+   Suivi Compléments & Bien-être — Design System Multi-Thèmes
+   4 Univers Chromatiques × 2 Luminosités (8 Thèmes Découplés)
+   ========================================================================== */
+
+   4. UNIVERS : PAPIER KOZO & NECTAR D'ABRICOT
+   ========================================================================== */
+
+/* 4A. Papier Kozo — Sombre (Lanterne Japonaise) */
+body.theme-kozo:not(.light-theme) {
+=======
+   RÈGLES D'APPLICATION DES VARIABLES SÉMANTIQUES
+   ========================================================================== */
+=======
 /* ==========================================================================
+   2. UNIVERS NATURE (teinte verte)
+   ========================================================================== */
+
+/* 2A. Nature — Sombre (Nature Nuit) */
+body.theme-nature:not(.light-theme) {
+  --bg-app: #17201a;
+  --bg-surface: #1f2c23;
+  --bg-inner: #111812;
+  --bg-inner-alt: #28382d;
+  --bg-splash: #17201a;
+  --bg-splash-icon: #1f2c23;
+
+  --border-subtle: rgba(110, 190, 130, 0.20);
+  --border-medium: rgba(110, 190, 130, 0.38);
+  --border-strong: rgba(140, 215, 160, 0.58);
+
+  --text-heading: #f2fbf4;
+  --text-main: #dcefe1;
+  --text-muted: #b0c9b7;
+  --text-subtle: #839c8b;
+  --text-placeholder: #5f7667;
+
+  --accent-primary: #4ea86b;
+  --accent-primary-hover: #5cbb79;
+  --accent-primary-text: #ffffff;
+  --accent-soft-bg: rgba(78, 168, 107, 0.18);
+  --accent-soft-border: rgba(78, 168, 107, 0.42);
+  --accent-soft-hover: rgba(78, 168, 107, 0.28);
+  --accent-glow: rgba(78, 168, 107, 0.24);
+
+  --grad-adherence: linear-gradient(90deg, #4ea86b, #34d399);
+  --grad-slider-fill: linear-gradient(90deg, #4ea86b, #a3e635, #34d399);
+  --grad-slider-thumb: linear-gradient(145deg, #f2fff5, #d5e9d9);
+  --slider-thumb-border: #4ea86b;
+  --slider-thumb-text: #1c3223;
+  --chart-stroke: #4ea86b;
+  --chart-stroke-2: #38bdf8;
+  --overlay-bg: rgba(10, 16, 12, 0.75);
+  --card-shadow: 0 10px 25px -4px rgba(0, 0, 0, 0.35), 0 0 16px rgba(78, 168, 107, 0.10);
+}
+
+/* 2B. Nature — Clair (Nature Prairie) */
+body.theme-nature.light-theme {
+  --bg-app: #f5faf6;
+  --bg-surface: #ffffff;
+  --bg-inner: #eef6ef;
+  --bg-inner-alt: #e2efe4;
+  --bg-splash: #f5faf6;
+  --bg-splash-icon: #eef6ef;
+
+  --border-subtle: #d7e9db;
+  --border-medium: #bfdcc5;
+  --border-strong: #9cc4a5;
+
+  --text-heading: #1c3223;
+  --text-main: #314b38;
+  --text-muted: #5d7d67;
+  --text-subtle: #89a791;
+  --text-placeholder: #b2c9b7;
+
+  --accent-primary: #3f8f5c;
+  --accent-primary-hover: #33764c;
+  --accent-primary-text: #ffffff;
+  --accent-soft-bg: #e6f3ea;
+  --accent-soft-border: #bfdfc9;
+  --accent-soft-hover: #d6ebdc;
+  --accent-glow: rgba(63, 143, 92, 0.20);
+
+  --grad-adherence: linear-gradient(90deg, #3f8f5c, #2ea879);
+  --grad-slider-fill: linear-gradient(90deg, #6fbf8a, #c8e08a, #60c598);
+  --grad-slider-thumb: linear-gradient(145deg, #ffffff, #eef7f0);
+  --slider-thumb-border: #8cc7a1;
+  --slider-thumb-text: #1f4a2e;
+  --chart-stroke: #3f8f5c;
+  --chart-stroke-2: #0284c7;
+  --overlay-bg: rgba(22, 36, 27, 0.45);
+  --card-shadow: 0 12px 28px -4px rgba(88, 140, 104, 0.14), 0 3px 8px rgba(0, 0, 0, 0.02);
+}
+
+/* ==========================================================================
+   3. UNIVERS MODERNE (teinte bleu-gris)
+   ========================================================================== */
+
+/* 3A. Moderne — Sombre (Moderne Ardoise) */
+body.theme-moderne:not(.light-theme) {
+  --bg-app: #151b21;
+  --bg-surface: #1d252d;
+  --bg-inner: #10151a;
+  --bg-inner-alt: #26303a;
+  --bg-splash: #151b21;
+  --bg-splash-icon: #1d252d;
+
+  --border-subtle: rgba(120, 160, 200, 0.20);
+  --border-medium: rgba(120, 160, 200, 0.38);
+  --border-strong: rgba(148, 190, 228, 0.58);
+
+  --text-heading: #f1f6fb;
+  --text-main: #d9e5f0;
+  --text-muted: #abbdd0;
+  --text-subtle: #7f93a7;
+  --text-placeholder: #5b6d80;
+
+  --accent-primary: #4f8cb8;
+  --accent-primary-hover: #5d9cc9;
+  --accent-primary-text: #ffffff;
+  --accent-soft-bg: rgba(79, 140, 184, 0.18);
+  --accent-soft-border: rgba(79, 140, 184, 0.42);
+  --accent-soft-hover: rgba(79, 140, 184, 0.28);
+  --accent-glow: rgba(79, 140, 184, 0.24);
+
+  --grad-adherence: linear-gradient(90deg, #4f8cb8, #34d399);
+  --grad-slider-fill: linear-gradient(90deg, #4f8cb8, #7dd3fc, #34d399);
+  --grad-slider-thumb: linear-gradient(145deg, #f3faff, #d6e4f0);
+  --slider-thumb-border: #4f8cb8;
+  --slider-thumb-text: #1a2c3b;
+  --chart-stroke: #4f8cb8;
+  --chart-stroke-2: #fbbf24;
+  --overlay-bg: rgba(9, 14, 19, 0.75);
+  --card-shadow: 0 10px 25px -4px rgba(0, 0, 0, 0.35), 0 0 16px rgba(79, 140, 184, 0.10);
+}
+
+/* 3B. Moderne — Clair (Moderne Brume) */
+body.theme-moderne.light-theme {
+  --bg-app: #f5f8fb;
+  --bg-surface: #ffffff;
+  --bg-inner: #edf3f8;
+  --bg-inner-alt: #e1eaf2;
+  --bg-splash: #f5f8fb;
+  --bg-splash-icon: #edf3f8;
+
+  --border-subtle: #d8e3ec;
+  --border-medium: #c1d1de;
+  --border-strong: #9cb3c6;
+
+  --text-heading: #1a2c3b;
+  --text-main: #30465a;
+  --text-muted: #5d778e;
+  --text-subtle: #89a1b5;
+  --text-placeholder: #b2c4d3;
+
+  --accent-primary: #3d7ba7;
+  --accent-primary-hover: #33658a;
+  --accent-primary-text: #ffffff;
+  --accent-soft-bg: #e7f0f8;
+  --accent-soft-border: #c0d7e8;
+  --accent-soft-hover: #d7e6f3;
+  --accent-glow: rgba(61, 123, 167, 0.20);
+
+  --grad-adherence: linear-gradient(90deg, #3d7ba7, #2ea879);
+  --grad-slider-fill: linear-gradient(90deg, #6ba3cb, #9ad8e8, #60c598);
+  --grad-slider-thumb: linear-gradient(145deg, #ffffff, #eef4fa);
+  --slider-thumb-border: #8fb3cf;
+  --slider-thumb-text: #1c3b52;
+  --chart-stroke: #3d7ba7;
+  --chart-stroke-2: #b45309;
+  --overlay-bg: rgba(22, 34, 46, 0.45);
+  --card-shadow: 0 12px 28px -4px rgba(88, 118, 148, 0.14), 0 3px 8px rgba(0, 0, 0, 0.02);
+}
+
+/* ==========================================================================
+   RÈGLES D'APPLICATION DES VARIABLES SÉMANTIQUES
+   ========================================================================== */=========
+   1. UNIVERS BOIS (thème par défaut)
+   ========================================================================== */
+
+/* 1A. Bois — Sombre (Bois Nuit) */
+:root,
+body,
+body.theme-bois:not(.light-theme) {=========
+   1. UNIVERS : PÊCHE & CACAO
+   ========================================================================== */
+
+/* 1A. Pêche & Cacao — Sombre (Crépuscule Pêche) */
+:root,
+body:not([class*="theme-"]):not(.light-theme),
+body.theme-peche:not(.light-theme) {
+  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --font-size-base: 16px;
+  --border-width: 1px;
+  --border-style: solid;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-xl: 26px;
+  --radius-full: 9999px;
+
+  --bg-app: #3b2d26;
+  --bg-surface: #4a3931;
+  --bg-inner: #31251f;
+  --bg-inner-alt: #57443a;
+  --bg-splash: #3b2d26;
+  --bg-splash-icon: #4a3931;
+
+  --border-subtle: rgba(235, 198, 168, 0.24);
+  --border-medium: rgba(235, 198, 168, 0.42);
+  --border-strong: rgba(245, 212, 184, 0.65);
+
+  --text-heading: #fff8f0;
+  --text-main: #f3e6d8;
+  --text-muted: #d8c3b0;
+  --text-subtle: #b59d8a;
+  --text-placeholder: #947c6a;
+
+  --accent-primary: #e07a68;
+  --accent-primary-hover: #ea8a78;
+  --accent-primary-text: #ffffff;
+  --accent-soft-bg: rgba(224, 122, 104, 0.18);
+  --accent-soft-border: rgba(224, 122, 104, 0.40);
+  --accent-soft-hover: rgba(224, 122, 104, 0.28);
+  --accent-glow: rgba(224, 122, 104, 0.20);
+
+  --status-success: #4ade80;
+  --status-success-bg: rgba(20, 83, 45, 0.35);
+  --status-success-border: rgba(74, 222, 128, 0.45);
+  --status-success-text: #86efac;
+  --status-good: #a3e635;
+  --status-good-bg: rgba(54, 83, 20, 0.35);
+  --status-good-border: rgba(163, 230, 53, 0.45);
+  --status-good-text: #bef264;
+  --status-warning: #fbbf24;
+  --status-warning-bg: rgba(120, 53, 15, 0.35);
+  --status-warning-border: rgba(251, 191, 36, 0.45);
+  --status-warning-text: #fde68a;
+  --status-danger: #f87171;
+  --status-danger-bg: rgba(136, 19, 55, 0.35);
+  --status-danger-border: rgba(248, 113, 113, 0.45);
+  --status-danger-text: #fca5a5;
+
+  --grad-adherence: linear-gradient(90deg, #e07a68, #4ade80);
+  --grad-slider-fill: linear-gradient(90deg, #e07a68, #fbbf24, #4ade80);
+  --grad-slider-thumb: linear-gradient(145deg, #fff2ee, #edd2ca);
+  --slider-thumb-border: #e07a68;
+  --slider-thumb-text: #3a2220;
+  --chart-stroke: #e07a68;
+  --overlay-bg: rgba(42, 31, 25, 0.72);
+  --card-shadow: 0 10px 25px -4px rgba(28, 19, 14, 0.32), 0 0 18px rgba(232, 162, 128, 0.12);
+}
+
+/* 1B. Pêche & Cacao — Clair (Aube Poudrée) */
+body:not([class*="theme-"]).light-theme,
+body.theme-peche.light-theme {
+  --bg-app: #fcf7f4;
+  --bg-surface: #ffffff;
+  --bg-inner: #fdf5f0;
+  --bg-inner-alt: #faece3;
+  --bg-splash: #fcf7f4;
+  --bg-splash-icon: #fdf5f0;
+
+  --border-subtle: #f5ddd1;
+  --border-medium: #ebd0c1;
+  --border-strong: #dfb7a2;
+
+  --text-heading: #3a2220;
+  --text-main: #583c39;
+  --text-muted: #8b6b66;
+  --text-subtle: #b1938e;
+  --text-placeholder: #cfb2ad;
+
+  --accent-primary: #e07a68;
+  --accent-primary-hover: #cf6754;
+  --accent-primary-text: #ffffff;
+  --accent-soft-bg: #faeae4;
+  --accent-soft-border: #f4c7ba;
+  --accent-soft-hover: #fce1d8;
+  --accent-glow: rgba(234, 134, 116, 0.22);
+
+  --status-success: #2ea879;
+  --status-success-bg: #eaf7f1;
+  --status-success-border: #b8e6d2;
+  --status-success-text: #196345;
+  --status-good: #70a83b;
+  --status-good-bg: #f2f9eb;
+  --status-good-border: #cbe8a7;
+  --status-good-text: #3c651a;
+  --status-warning: #e08b2b;
+  --status-warning-bg: #fff5eb;
+  --status-warning-border: #fcd7b1;
+  --status-warning-text: #8c4e0a;
+  --status-danger: #db4d5a;
+  --status-danger-bg: #fdf0f1;
+  --status-danger-border: #f8c1c6;
+  --status-danger-text: #96222c;
+
+  --grad-adherence: linear-gradient(90deg, #e07a68, #2ea879);
+  --grad-slider-fill: linear-gradient(90deg, #f7a392, #fcd590, #69d4aa);
+  --grad-slider-thumb: linear-gradient(145deg, #ffffff, #fff3ee);
+  --slider-thumb-border: #f4ab9d;
+  --slider-thumb-text: #582e28;
+  --chart-stroke: #e07a68;
+  --overlay-bg: rgba(65, 40, 36, 0.45);
+  --card-shadow: 0 10px 25px -4px rgba(184, 122, 110, 0.12), 0 3px 8px rgba(0, 0, 0, 0.02);
+}
+
+/* ==========================================================================
+   2. UNIVERS : LIN NATUREL & MIEL DORÉ
+   ========================================================================== */
+
+/* 2A. Lin & Miel — Sombre (Nuit Ambrée) */
+body.theme-lin:not(.light-theme) {
+  --bg-app: #382e23;
+  --bg-surface: #463a2c;
+  --bg-inner: #2e251b;
+  --bg-inner-alt: #544636;
+  --bg-splash: #382e23;
+  --bg-splash-icon: #463a2c;
+
+  --border-subtle: rgba(212, 140, 46, 0.20);
+  --border-medium: rgba(212, 140, 46, 0.38);
+  --border-strong: rgba(230, 163, 73, 0.60);
+
+  --text-heading: #fcf6eb;
+  --text-main: #eadcc7;
+  --text-muted: #c3b195;
+  --text-subtle: #968367;
+  --text-placeholder: #73624a;
+
+  --accent-primary: #d48c2e;
+  --accent-primary-hover: #e29c40;
+  --accent-primary-text: #ffffff;
+  --accent-soft-bg: rgba(212, 140, 46, 0.18);
+  --accent-soft-border: rgba(212, 140, 46, 0.42);
+  --accent-soft-hover: rgba(212, 140, 46, 0.28);
+  --accent-glow: rgba(212, 140, 46, 0.22);
+
+  --status-success: #34d399;
+  --status-success-bg: rgba(6, 78, 59, 0.35);
+  --status-success-border: rgba(52, 211, 153, 0.45);
+  --status-success-text: #6ee7b7;
+  --status-good: #a3e635;
+  --status-good-bg: rgba(54, 83, 20, 0.35);
+  --status-good-border: rgba(163, 230, 53, 0.45);
+  --status-good-text: #bef264;
+  --status-warning: #f59e0b;
+  --status-warning-bg: rgba(120, 53, 15, 0.35);
+  --status-warning-border: rgba(245, 158, 11, 0.45);
+  --status-warning-text: #fde68a;
+  --status-danger: #f87171;
+  --status-danger-bg: rgba(136, 19, 55, 0.35);
+  --status-danger-border: rgba(248, 113, 113, 0.45);
+  --status-danger-text: #fca5a5;
+
+  --grad-adherence: linear-gradient(90deg, #d48c2e, #34d399);
+  --grad-slider-fill: linear-gradient(90deg, #d48c2e, #f59e0b, #34d399);
+  --grad-slider-thumb: linear-gradient(145deg, #fff7e8, #eedbbd);
+  --slider-thumb-border: #d48c2e;
+  --slider-thumb-text: #31281c;
+  --chart-stroke: #d48c2e;
+  --overlay-bg: rgba(20, 16, 11, 0.75);
+  --card-shadow: 0 10px 25px -4px rgba(0, 0, 0, 0.35), 0 0 16px rgba(212, 140, 46, 0.10);
+}
+
+/* 2B. Lin & Miel — Clair (Lin Naturel) */
+body.theme-lin.light-theme {
+  --bg-app: #fbf9f4;
+  --bg-surface: #ffffff;
+  --bg-inner: #f6f2e8;
+  --bg-inner-alt: #f0e9dc;
+  --bg-splash: #fbf9f4;
+  --bg-splash-icon: #f6f2e8;
+
+  --border-subtle: #ece2cf;
+  --border-medium: #e0d2b7;
+  --border-strong: #c8b590;
+
+  --text-heading: #31281c;
+  --text-main: #4d4030;
+  --text-muted: #7d6b54;
+  --text-subtle: #a6947b;
+  --text-placeholder: #c7b8a1;
+
+  --accent-primary: #d48c2e;
+  --accent-primary-hover: #bd7921;
+  --accent-primary-text: #ffffff;
+  --accent-soft-bg: #fdf3e2;
+  --accent-soft-border: #f7d7a4;
+  --accent-soft-hover: #fae8cb;
+  --accent-glow: rgba(224, 158, 62, 0.24);
+
+  --status-success: #359d73;
+  --status-success-bg: #ebf7f1;
+  --status-success-border: #bce4d1;
+  --status-success-text: #17573d;
+  --status-good: #789938;
+  --status-good-bg: #f2f7ea;
+  --status-good-border: #cee3a6;
+  --status-good-text: #415916;
+  --status-warning: #cf8423;
+  --status-warning-bg: #fff5e8;
+  --status-warning-border: #fad49e;
+  --status-warning-text: #784407;
+  --status-danger: #c94747;
+  --status-danger-bg: #fbf0f0;
+  --status-danger-border: #f4c0c0;
+  --status-danger-text: #821f1f;
+
+  --grad-adherence: linear-gradient(90deg, #d48c2e, #359d73);
+  --grad-slider-fill: linear-gradient(90deg, #ea9d67, #f7d268, #60c598);
+  --grad-slider-thumb: linear-gradient(145deg, #ffffff, #fbf4e6);
+  --slider-thumb-border: #e3b067;
+  --slider-thumb-text: #4a3411;
+  --chart-stroke: #d48c2e;
+  --overlay-bg: rgba(49, 40, 28, 0.45);
+  --card-shadow: 0 10px 24px -3px rgba(168, 137, 85, 0.12), 0 2px 6px rgba(0, 0, 0, 0.02);
+}
+
+/* ==========================================================================
+   3. UNIVERS : TERRACOTTA & GRÈS D'ATELIER
+   ========================================================================== */
+
+/* 3A. Terracotta — Sombre (Soirée Toscane) */
+body.theme-terracotta:not(.light-theme) {
+  --bg-app: #241918;
+  --bg-surface: #2f2120;
+  --bg-inner: #1c1211;
+  --bg-inner-alt: #3a2927;
+  --bg-splash: #241918;
+  --bg-splash-icon: #2f2120;
+
+  --border-subtle: rgba(200, 107, 88, 0.20);
+  --border-medium: rgba(200, 107, 88, 0.38);
+  --border-strong: rgba(220, 127, 108, 0.58);
+
+  --text-heading: #fcf4f2;
+  --text-main: #ebd9d5;
+  --text-muted: #c5ada7;
+  --text-subtle: #987f79;
+  --text-placeholder: #735d58;
+
+  --accent-primary: #c86b58;
+  --accent-primary-hover: #d77a67;
+  --accent-primary-text: #ffffff;
+  --accent-soft-bg: rgba(200, 107, 88, 0.18);
+  --accent-soft-border: rgba(200, 107, 88, 0.42);
+  --accent-soft-hover: rgba(200, 107, 88, 0.28);
+  --accent-glow: rgba(200, 107, 88, 0.22);
+
+  --status-success: #34d399;
+  --status-success-bg: rgba(6, 78, 59, 0.35);
+  --status-success-border: rgba(52, 211, 153, 0.45);
+  --status-success-text: #6ee7b7;
+  --status-good: #a3e635;
+  --status-good-bg: rgba(54, 83, 20, 0.35);
+  --status-good-border: rgba(163, 230, 53, 0.45);
+  --status-good-text: #bef264;
+  --status-warning: #fbbf24;
+  --status-warning-bg: rgba(120, 53, 15, 0.35);
+  --status-warning-border: rgba(251, 191, 36, 0.45);
+  --status-warning-text: #fde68a;
+  --status-danger: #f87171;
+  --status-danger-bg: rgba(136, 19, 55, 0.35);
+  --status-danger-border: rgba(248, 113, 113, 0.45);
+  --status-danger-text: #fca5a5;
+
+  --grad-adherence: linear-gradient(90deg, #c86b58, #34d399);
+  --grad-slider-fill: linear-gradient(90deg, #c86b58, #fbbf24, #34d399);
+  --grad-slider-thumb: linear-gradient(145deg, #fff3f0, #ead4ce);
+  --slider-thumb-border: #c86b58;
+  --slider-thumb-text: #372422;
+  --chart-stroke: #c86b58;
+  --overlay-bg: rgba(22, 13, 12, 0.75);
+  --card-shadow: 0 10px 25px -4px rgba(0, 0, 0, 0.35), 0 0 15px rgba(200, 107, 88, 0.09);
+}
+
+/* 3B. Terracotta — Clair (Terracotta Pastel) */
+body.theme-terracotta.light-theme {
+  --bg-app: #faf5f3;
+  --bg-surface: #ffffff;
+  --bg-inner: #f5ebe7;
+  --bg-inner-alt: #ebdcd6;
+  --bg-splash: #faf5f3;
+  --bg-splash-icon: #f5ebe7;
+
+  --border-subtle: #ebdcd6;
+  --border-medium: #dec2b8;
+  --border-strong: #caa093;
+
+  --text-heading: #372422;
+  --text-main: #533b38;
+  --text-muted: #826460;
+  --text-subtle: #aa8f8b;
+  --text-placeholder: #c9b4b0;
+
+  --accent-primary: #c86b58;
+  --accent-primary-hover: #b45a47;
+  --accent-primary-text: #ffffff;
+  --accent-soft-bg: #f8eae6;
+  --accent-soft-border: #ecc5bc;
+  --accent-soft-hover: #fae0d9;
+  --accent-glow: rgba(200, 107, 88, 0.20);
+
+  --status-success: #369c79;
+  --status-success-bg: #ebf7f2;
+  --status-success-border: #bae4d3;
+  --status-success-text: #195c43;
+  --status-good: #779c40;
+  --status-good-bg: #f3f7ed;
+  --status-good-border: #cfe4ac;
+  --status-good-text: #3c5916;
+  --status-warning: #d48031;
+  --status-warning-bg: #fff5ec;
+  --status-warning-border: #fcd5ad;
+  --status-warning-text: #7d420a;
+  --status-danger: #cf4d4b;
+  --status-danger-bg: #fcf1f1;
+  --status-danger-border: #f6c4c3;
+  --status-danger-text: #8c1e1c;
+
+  --grad-adherence: linear-gradient(90deg, #c86b58, #369c79);
+  --grad-slider-fill: linear-gradient(90deg, #e48b78, #f5cb7e, #67caa3);
+  --grad-slider-thumb: linear-gradient(145deg, #ffffff, #f7ebe7);
+  --slider-thumb-border: #df9e90;
+  --slider-thumb-text: #4e2923;
+  --chart-stroke: #c86b58;
+  --overlay-bg: rgba(55, 36, 34, 0.45);
+  --card-shadow: 0 10px 26px -3px rgba(163, 110, 99, 0.13), 0 3px 8px rgba(0, 0, 0, 0.02);
+}
+=======
+/* ==========================================================================
+   Suivi Compléments & Bien-être — Design System Multi-Thèmes
+   3 Univers Chromatiques × 2 Luminosités (6 Thèmes Découplés)
+   Bois (par défaut) · Nature · Moderne
+   ========================================================================== */=========
    Suivi Compléments & Bien-être — Design System Multi-Thèmes
    4 Univers Chromatiques × 2 Luminosités (8 Thèmes Découplés)
    ========================================================================== */
@@ -406,12 +941,14 @@ body.theme-kozo:not(.light-theme) {
   --slider-thumb-border: #dc8441;
   --slider-thumb-text: #322619;
   --chart-stroke: #dc8441;
+  --chart-stroke-2: #5eead4;
   --overlay-bg: rgba(21, 15, 10, 0.75);
   --card-shadow: 0 10px 25px -4px rgba(0, 0, 0, 0.35), 0 0 16px rgba(220, 132, 65, 0.10);
 }
 
-/* 4B. Papier Kozo — Clair (Papier Kozo) */
-body.theme-kozo.light-theme {
+/* 1B. Bois — Clair (Bois Clair) */
+body.light-theme,
+body.theme-bois.light-theme {
   --bg-app: #fcf8f2;
   --bg-surface: #ffffff;
   --bg-inner: #f8f1e5;
@@ -460,6 +997,7 @@ body.theme-kozo.light-theme {
   --slider-thumb-border: #e9aa77;
   --slider-thumb-text: #532d10;
   --chart-stroke: #dc8441;
+  --chart-stroke-2: #0d9488;
   --overlay-bg: rgba(50, 38, 25, 0.45);
   --card-shadow: 0 12px 28px -4px rgba(179, 132, 85, 0.14), 0 3px 8px rgba(0, 0, 0, 0.02);
 }
@@ -748,14 +1286,39 @@ button, input, select, textarea {
 }
 
 /* Pastilles d'aperçu des palettes (sans style inline dans le HTML) */
-.swatch-peche-accent { background: #e07a68; }
-.swatch-peche-bg { background: #2d201f; }
-.swatch-lin-accent { background: #d48c2e; }
-.swatch-lin-bg { background: #2c251c; }
-.swatch-terracotta-accent { background: #c86b58; }
-.swatch-terracotta-bg { background: #2f2120; }
-.swatch-kozo-accent { background: #dc8441; }
-.swatch-kozo-bg { background: #2e241b; }
+.swatch-bois-accent { background: #dc8441; }
+.swatch-bois-bg { background: #2e241b; }
+.swatch-nature-accent { background: #4ea86b; }
+.swatch-nature-bg { background: #1f2c23; }
+.swatch-moderne-accent { background: #4f8cb8; }
+.swatch-moderne-bg { background: #1d252d; }
+
+/* Icônes (emojis) : filtre inverse pour rester insensibles aux réglages fins */
+.appearance-icon {
+  filter: var(--appearance-icon-filter, none);
+}
+
+/* Légende du graphique du bilan */
+.chart-legend-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+}
+.chart-legend-bar {
+  display: inline-block;
+  width: 6px;
+  height: 10px;
+  border-radius: 2px;
+}
+.chart-legend-line {
+  display: inline-block;
+  width: 14px;
+  border-top: 2px dashed var(--chart-stroke-2);
+}
+.legend-saturation { background-color: var(--chart-stroke); }
+.legend-doses { background-color: var(--status-success); }
+.legend-missed { background-color: var(--status-danger); }
 
 /* Couleurs distinctives des facteurs de bien-être */
 .factor-color-0 { border-left: 4px solid #e07a68 !important; }
