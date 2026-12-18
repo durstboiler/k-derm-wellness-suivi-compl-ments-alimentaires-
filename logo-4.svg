@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>Logo 4 — Sphère &amp; Ruban</title>
+  <defs>
+    <linearGradient id="l4bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2b2118"/>
+      <stop offset="1" stop-color="#120d09"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#l4bg)"/>
+  <circle cx="256" cy="256" r="152" fill="#dc8441" fill-opacity="0.10"/>
+  <path d="M356 170C340 120 300 104 256 104 196 104 156 134 156 178 156 226 200 242 256 254 312 266 356 282 356 330 356 374 316 404 256 404 212 404 172 388 156 338" fill="none" stroke="#dc8441" stroke-width="30" stroke-linecap="round"/>
+  <circle cx="256" cy="256" r="26" fill="#34d399"/>
+</svg>
