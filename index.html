@@ -24,9 +24,7 @@
       <div class="absolute -inset-10 rounded-full blur-3xl animate-pulse splash-halo glow-soft"></div>
       
       <div class="w-20 h-20 p-0.5 shadow-xl mb-5 flex items-center justify-center glow-card splash-badge-border">
-        <div class="w-full h-full theme-splash-icon flex items-center justify-center text-3xl">
-          🌸
-        </div>
+        <img src="icon.svg" alt="Logo Suivi Bien-être" class="splash-logo">
       </div>
       
       <span class="text-xs font-semibold tracking-wide theme-text-muted mb-1">Assistant de suivi santé & traitement.</span>
@@ -37,18 +35,21 @@
 
   <!-- ==================== EN-TÊTE PRINCIPAL ==================== -->
   <header class="sticky top-0 z-30 theme-surface theme-border-b px-4 py-3 flex items-center justify-between shadow-md">
-    <div id="headerProfileTrigger" onclick="openEditProfileWizard(activeProfileId)" title="Modifier les paramètres du profil actif" class="flex items-center space-x-3 cursor-pointer hover:opacity-80 transition">
-      <div id="headerAvatarCircle" class="w-10 h-10 rounded-full btn-primary flex items-center justify-center font-bold shadow-inner uppercase">
-        U
-      </div>
-      <div>
-        <h1 class="text-sm font-semibold theme-text-heading leading-tight flex items-center space-x-1">
-          <span id="headerProfileName">Profil Actif</span>
-          <span class="text-[11px] theme-text-subtle">✎</span>
-        </h1>
-        <div class="flex items-center space-x-1.5">
-          <span class="w-2 h-2 status-indicator-dot inline-block"></span>
-          <span class="text-xs theme-text-muted">100% Souverain & Hors-ligne</span>
+    <div class="flex items-center space-x-2">
+      <img src="icon.svg" alt="Logo Suivi Bien-être" class="header-logo">
+      <div id="headerProfileTrigger" onclick="openEditProfileWizard(activeProfileId)" title="Modifier les paramètres du profil actif" class="flex items-center space-x-2 cursor-pointer hover:opacity-80 transition">
+        <div id="headerAvatarCircle" class="w-10 h-10 rounded-full btn-primary flex items-center justify-center font-bold shadow-inner uppercase">
+          U
+        </div>
+        <div>
+          <h1 class="text-sm font-semibold theme-text-heading leading-tight flex items-center space-x-1">
+            <span id="headerProfileName">Profil Actif</span>
+            <span class="text-[11px] theme-text-subtle">✎</span>
+          </h1>
+          <div class="flex items-center space-x-1.5">
+            <span class="w-2 h-2 status-indicator-dot inline-block"></span>
+            <span class="text-xs theme-text-muted">100% Souverain & Hors-ligne</span>
+          </div>
         </div>
       </div>
     </div>
