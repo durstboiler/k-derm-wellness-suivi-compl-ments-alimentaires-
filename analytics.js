@@ -235,8 +235,13 @@ function renderPharmacokineticChart(logs, targetSvgId = 'pharmacokineticSvg', is
   const insights = computePharmacokineticInsights(series);
   const daysCount = series.length;
 
-  const width = Math.max(svg.clientWidth || (isFullscreen ? 680 : 340), 280);
+  const svgRect = svg.getBoundingClientRect();
+  const measuredWidth = Math.round(svgRect.width || svg.clientWidth || 0);
+  const width = Math.max(measuredWidth || (isFullscreen ? 360 : 320), 260);
   const height = isFullscreen ? 230 : 120;
+
+  svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
   const padLeft = isFullscreen ? 34 : 26;
   const padRight = 14;
   const padTop = 16;
@@ -464,8 +469,16 @@ async function openChartFullscreenModal() {
       treatments.map(t => `<option value="${t.id}">${t.name}</option>`).join('');
   }
   modal.classList.remove('hidden');
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   await refreshFullscreenChart();
 }
+
+window.addEventListener('resize', () => {
+  const fsModal = document.getElementById('chartFullscreenModal');
+  if (fsModal && !fsModal.classList.contains('hidden')) {
+    refreshFullscreenChart();
+  }
+});
 
 function closeChartFullscreenModal() {
   document.getElementById('chartFullscreenModal')?.classList.add('hidden');

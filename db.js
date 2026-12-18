@@ -400,24 +400,30 @@ async function triggerFileDownload(filename, text) {
 async function saveJsonToDocuments(filename, payload, options = {}) {
   const text = JSON.stringify(payload, null, 2);
 
-  const dirHandle = await loadDocumentsDirectoryHandle();
-  if (dirHandle) {
-    const granted = await ensureDirectoryPermission(dirHandle, !!options.allowPrompt);
-    if (granted) {
-      try {
-        const fileHandle = await dirHandle.getFileHandle(filename, { create: true });
-        const writable = await fileHandle.createWritable();
-        await writable.write(text);
-        await writable.close();
-        window.AppLogger?.info('db.js::saveJsonToDocuments', 'Sauvegarde écrite dans le dossier Documents', { filename });
-        return { mode: 'directory', name: filename };
-      } catch (err) {
-        window.AppLogger?.warn('db.js::saveJsonToDocuments', 'Écriture dans le dossier mémorisé impossible, repli', err);
+  if (!options.forceDownload) {
+    const dirHandle = await loadDocumentsDirectoryHandle();
+    if (dirHandle) {
+      const granted = await ensureDirectoryPermission(dirHandle, !!options.allowPrompt);
+      if (granted) {
+        try {
+          const fileHandle = await dirHandle.getFileHandle(filename, { create: true });
+          const writable = await fileHandle.createWritable();
+          await writable.write(text);
+          await writable.close();
+          window.AppLogger?.info('db.js::saveJsonToDocuments', 'Sauvegarde écrite dans le dossier choisi', { filename });
+          return { mode: 'directory', name: filename };
+        } catch (err) {
+          window.AppLogger?.warn('db.js::saveJsonToDocuments', 'Écriture dans le dossier mémorisé impossible, repli', err);
+        }
+      } else if (options.forceDirectory) {
+        alert("Impossible d'écrire dans le dossier choisi (autorisation refusée ou expirée). Sélectionnez à nouveau le dossier.");
       }
+    } else if (options.forceDirectory) {
+      alert("Aucun dossier de sauvegarde n'est défini. Utilisez « Choisir un dossier… ».");
     }
   }
 
-  if (options.preferPicker && typeof window.showSaveFilePicker === 'function') {
+  if (options.preferPicker && !options.forceDownload && typeof window.showSaveFilePicker === 'function') {
     try {
       const handle = await window.showSaveFilePicker({
         suggestedName: filename,
@@ -438,18 +444,84 @@ async function saveJsonToDocuments(filename, payload, options = {}) {
   }
 
   await triggerFileDownload(filename, text);
-  window.AppLogger?.info('db.js::saveJsonToDocuments', 'Sauvegarde téléchargée (dossier Téléchargements / Documents)', { filename });
+  window.AppLogger?.info('db.js::saveJsonToDocuments', 'Sauvegarde téléchargée (dossier Téléchargements)', { filename });
   return { mode: 'download', name: filename };
 }
 
-async function writeProfileBackupToDocuments(profileId) {
+let pendingProfileBackupId = null;
+
+async function pickProfileBackupFolder() {
+  if (typeof window.showDirectoryPicker !== 'function') {
+    alert("Ce navigateur ne permet pas de choisir un dossier de sauvegarde. Le fichier sera enregistré dans les Téléchargements.");
+    return 'unsupported';
+  }
+  try {
+    const handle = await window.showDirectoryPicker({ mode: 'readwrite', startIn: 'documents' });
+    documentsDirHandleCache = handle;
+    try {
+      await dbPut('settings', { key: 'app_documents_dir', handle });
+    } catch (persistErr) {
+      window.AppLogger?.warn('db.js::pickProfileBackupFolder', 'Dossier non mémorisé pour les prochaines sessions', persistErr);
+    }
+    const granted = await ensureDirectoryPermission(handle, true);
+    window.AppLogger?.info('db.js::pickProfileBackupFolder', 'Dossier de sauvegarde choisi', { name: handle.name, granted });
+    return granted ? 'ok' : 'denied';
+  } catch (err) {
+    if (err && err.name === 'AbortError') return 'cancelled';
+    window.AppLogger?.warn('db.js::pickProfileBackupFolder', 'Sélection du dossier impossible', err);
+    alert("Impossible de choisir ce dossier : " + (err.message || err));
+    return 'error';
+  }
+}
+
+function openProfileSaveModal(profileId) {
+  pendingProfileBackupId = profileId;
+  const info = document.getElementById('profileSaveDirInfo');
+  if (info) {
+    const name = documentsDirHandleCache && documentsDirHandleCache.name ? documentsDirHandleCache.name : '';
+    info.innerText = name
+      ? `Dossier mémorisé : « ${name} » (vous pouvez en choisir un autre).`
+      : 'Aucun dossier mémorisé : choisissez un dossier ou utilisez les Téléchargements.';
+  }
+  document.getElementById('profileSaveModal')?.classList.remove('hidden');
+}
+
+function closeProfileSaveModal() {
+  document.getElementById('profileSaveModal')?.classList.add('hidden');
+}
+
+async function saveProfileToChosenFolder() {
+  const profileId = pendingProfileBackupId;
+  closeProfileSaveModal();
+  if (!profileId) return;
+  const status = await pickProfileBackupFolder();
+  if (status === 'cancelled') return;
+  if (status === 'ok') {
+    await writeProfileBackupToDocuments(profileId, { allowPrompt: true, forceDirectory: true });
+    return;
+  }
+  await writeProfileBackupToDocuments(profileId, { forceDownload: true });
+}
+
+async function saveProfileToDownloads() {
+  const profileId = pendingProfileBackupId;
+  closeProfileSaveModal();
+  if (!profileId) return;
+  await writeProfileBackupToDocuments(profileId, { forceDownload: true });
+}
+
+async function writeProfileBackupToDocuments(profileId, options = {}) {
   try {
     const backup = await buildProfileBackup(profileId);
     if (!backup) return null;
-    const filename = buildBackupFileName('kderm_profil', backup.profiles[0]?.name || profileId);
-    return await saveJsonToDocuments(filename, backup, { allowPrompt: true });
+    const filename = buildBackupFileName('MSS_profil', backup.profiles[0]?.name || profileId);
+    return await saveJsonToDocuments(filename, backup, {
+      allowPrompt: options.allowPrompt !== false,
+      forceDirectory: !!options.forceDirectory,
+      forceDownload: !!options.forceDownload
+    });
   } catch (err) {
-    window.AppLogger?.error('db.js::writeProfileBackupToDocuments', 'Échec sauvegarde du profil dans Documents', err);
+    window.AppLogger?.error('db.js::writeProfileBackupToDocuments', 'Échec sauvegarde du profil', err);
     return null;
   }
 }
@@ -457,7 +529,7 @@ async function writeProfileBackupToDocuments(profileId) {
 async function exportDatabaseToJson() {
   try {
     const dump = await buildFullBackup();
-    const filename = buildBackupFileName('kderm_sauvegarde_complete');
+    const filename = buildBackupFileName('MSS_sauvegarde_complete');
     const result = await saveJsonToDocuments(filename, dump, { preferPicker: true, allowPrompt: true });
     if (result && result.mode === 'aborted') return;
     window.AppLogger?.info('db.js::exportDatabaseToJson', 'Export JSON généré', { mode: result?.mode, filename: result?.name });

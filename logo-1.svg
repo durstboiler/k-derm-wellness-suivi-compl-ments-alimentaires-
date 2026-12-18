@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>Logo 1 — Feuille &amp; Goutte</title>
+  <defs>
+    <linearGradient id="l1bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2e241b"/>
+      <stop offset="1" stop-color="#1a130d"/>
+    </linearGradient>
+    <linearGradient id="l1leaf" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ea9352"/>
+      <stop offset="1" stop-color="#dc8441"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#l1bg)"/>
+  <circle cx="256" cy="250" r="170" fill="#dc8441" fill-opacity="0.12"/>
+  <path d="M256 96c72 78 72 178 0 246-72-68-72-168 0-246z" fill="url(#l1leaf)"/>
+  <path d="M256 214v128" stroke="#231b14" stroke-width="10" stroke-linecap="round" stroke-opacity="0.45"/>
+  <path d="M256 342c-44-2-82-22-104-54 52-4 94 16 104 54z" fill="#34d399"/>
+  <path d="M256 342c44-2 82-22 104-54-52-4-94 16-104 54z" fill="#fbbf24"/>
+  <circle cx="256" cy="366" r="16" fill="#fdf7ee"/>
+</svg>

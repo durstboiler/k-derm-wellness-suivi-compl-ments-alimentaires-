@@ -980,6 +980,26 @@
     </div>
   </div>
 
+  <!-- ==================== MODALE CHOIX D'EMPLACEMENT DE SAUVEGARDE ==================== -->
+  <div id="profileSaveModal" class="fixed inset-0 z-50 modal-overlay backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="theme-surface theme-border-medium w-full max-w-sm p-4 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between theme-border-b pb-2">
+        <h3 class="text-sm font-bold theme-text-heading">Où sauvegarder le profil utilisateur ?</h3>
+        <button onclick="closeProfileSaveModal()" class="theme-text-subtle hover:opacity-100 text-lg font-bold">✕</button>
+      </div>
+      <p class="text-[11px] theme-text-muted">Le fichier de sauvegarde du profil peut être enregistré dans un dossier de votre choix ou dans les Téléchargements.</p>
+      <p id="profileSaveDirInfo" class="text-[10px] theme-text-subtle"></p>
+      <div class="space-y-2">
+        <button type="button" onclick="saveProfileToChosenFolder()" class="w-full py-2.5 btn-primary text-xs font-bold shadow">
+          📁 Choisir un dossier…
+        </button>
+        <button type="button" onclick="saveProfileToDownloads()" class="w-full py-2.5 btn-secondary text-xs font-bold">
+          ⬇️ Téléchargements
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- ==================== MODULES JAVASCRIPT (SRP) ==================== -->
   <script src="db.js"></script>
   <script src="analytics.js"></script>

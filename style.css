@@ -929,6 +929,22 @@ body.light-theme::before {
   50% { box-shadow: 0 0 24px 2px var(--accent-glow); }
 }
 
+/* Facteurs ponctuels toujours affichés dans l'écran de notification */
+#srFactorsOccasionalList {
+  display: block !important;
+}
+
+#srArrowOccasional {
+  display: none;
+}
+
+/* Graphique plein écran : ajustement à la largeur de l'écran */
+#chartFullscreenModal svg {
+  width: 100%;
+  height: auto;
+  max-height: 62vh;
+}
+
 @media print {
   body {
     background: #ffffff !important;

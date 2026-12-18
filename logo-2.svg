@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>Logo 2 — Cercle &amp; Pouls</title>
+  <defs>
+    <radialGradient id="l2bg" cx="50%" cy="28%" r="92%">
+      <stop offset="0" stop-color="#31261c"/>
+      <stop offset="1" stop-color="#16100b"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#l2bg)"/>
+  <circle cx="256" cy="256" r="148" fill="none" stroke="#dc8441" stroke-width="22" stroke-linecap="round"/>
+  <path d="M128 262h64l24-62 40 122 26-78 16 18h86" fill="none" stroke="#34d399" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="392" cy="150" r="24" fill="#fbbf24"/>
+</svg>

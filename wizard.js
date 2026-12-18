@@ -1160,18 +1160,21 @@ async function finalizeWizard() {
     { profileId: targetProfileId }
   );
 
-  if (typeof writeProfileBackupToDocuments === 'function') {
-    try {
-      await writeProfileBackupToDocuments(targetProfileId);
-    } catch (backupErr) {
-      window.AppLogger?.warn('wizard.js::finalizeWizard', 'Sauvegarde Documents ignorée', backupErr);
-    }
-  }
-
   mountTreatmentEditorIn('managerFormMount');
   wizardEditingProfileId = null;
   editingTreatmentTarget = null;
   document.getElementById('onboardingModal').classList.add('hidden');
+
+  if (typeof openProfileSaveModal === 'function') {
+    openProfileSaveModal(targetProfileId);
+  } else if (typeof writeProfileBackupToDocuments === 'function') {
+    try {
+      await writeProfileBackupToDocuments(targetProfileId);
+    } catch (backupErr) {
+      window.AppLogger?.warn('wizard.js::finalizeWizard', 'Sauvegarde ignorée', backupErr);
+    }
+  }
+
   syncNativeDatePicker();
   renderDateBands();
   await refreshDashboard();

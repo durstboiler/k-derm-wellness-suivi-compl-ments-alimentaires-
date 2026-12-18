@@ -1175,8 +1175,14 @@ async function renderScheduledReminderDoses(slotId = 'all', slotLabel = 'Rappel 
   });
 }
 
+let reminderEvalNoticeShown = false;
+
 function switchScheduledReminderTab(tabName) {
   const isEval = tabName === 'eval';
+
+  if (!isEval) {
+    reminderEvalNoticeShown = false;
+  }
 
   document.getElementById('srTabDoses')?.classList.toggle('hidden', isEval);
   document.getElementById('srTabEval')?.classList.toggle('hidden', !isEval);
@@ -1189,15 +1195,25 @@ function switchScheduledReminderTab(tabName) {
   document.getElementById('srBtnNext')?.classList.toggle('hidden', isEval);
   document.getElementById('srBtnBack')?.classList.toggle('hidden', !isEval);
   document.getElementById('srBtnValidate')?.classList.toggle('hidden', !isEval);
+
+  if (isEval && !reminderEvalNoticeShown) {
+    reminderEvalNoticeShown = true;
+    const occasionalEl = document.getElementById('srFactorsOccasionalList');
+    if (occasionalEl) occasionalEl.classList.remove('hidden');
+    const arrowEl = document.getElementById('srArrowOccasional');
+    if (arrowEl) arrowEl.innerText = '▾';
+    setTimeout(() => {
+      alert("Facteurs de suivi : pour des raisons de praticité, il est conseillé de limiter le nombre de facteurs au strict nécessaire afin de ne pas mobiliser trop de temps sur chaque notification.");
+    }, 80);
+  }
 }
 
 function toggleReminderFactorSection(section) {
   const listEl = document.getElementById('srFactorsOccasionalList');
   const arrowEl = document.getElementById('srArrowOccasional');
   if (!listEl) return;
-  const willOpen = listEl.classList.contains('hidden');
-  listEl.classList.toggle('hidden', !willOpen);
-  if (arrowEl) arrowEl.innerText = willOpen ? '▾' : '▸';
+  listEl.classList.remove('hidden');
+  if (arrowEl) arrowEl.innerText = '▾';
 }
 
 function getReminderFactorEvalType(f) {
@@ -1330,9 +1346,9 @@ async function openScheduledReminderModal(slotId = 'all', slotLabel = 'Rappel de
     await renderScheduledReminderDoses(slotId, slotLabel);
     renderReminderFactors(allFactors, log);
 
-    document.getElementById('srFactorsOccasionalList')?.classList.add('hidden');
+    document.getElementById('srFactorsOccasionalList')?.classList.remove('hidden');
     const aOcc = document.getElementById('srArrowOccasional');
-    if (aOcc) aOcc.innerText = '▸';
+    if (aOcc) aOcc.innerText = '▾';
 
     const profile = activeProfileId ? await dbGet('userProfiles', activeProfileId) : null;
     const notesBlock = document.getElementById('srDailyNotesBlock');

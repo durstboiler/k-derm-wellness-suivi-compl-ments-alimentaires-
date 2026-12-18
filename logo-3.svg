@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>Logo 3 — Soleil &amp; Gélule</title>
+  <defs>
+    <linearGradient id="l3bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#231b14"/>
+      <stop offset="1" stop-color="#3a2a1c"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#l3bg)"/>
+  <g stroke="#dc8441" stroke-width="18" stroke-linecap="round" fill="none">
+    <path d="M256 96v56"/>
+    <path d="M146 142l40 40"/>
+    <path d="M366 142l-40 40"/>
+  </g>
+  <circle cx="256" cy="204" r="56" fill="#fbbf24"/>
+  <g transform="rotate(-30 256 340)">
+    <rect x="146" y="292" width="220" height="96" rx="48" fill="#34d399"/>
+    <path d="M256 292v96" stroke="#16100b" stroke-width="12" stroke-opacity="0.55"/>
+    <rect x="146" y="292" width="220" height="96" rx="48" fill="none" stroke="#fdf7ee" stroke-opacity="0.35" stroke-width="6"/>
+  </g>
+</svg>
