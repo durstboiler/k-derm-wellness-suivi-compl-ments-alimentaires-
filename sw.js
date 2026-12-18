@@ -1,4 +1,4 @@
-const CACHE_NAME = 'k-derm-wellness-v18';
+const CACHE_NAME = 'k-derm-wellness-v19';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -39,18 +39,21 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const isNavigate = event.request.mode === 'navigate';
   event.respondWith(
-    caches.match(event.request, { ignoreSearch: true }).then((cached) => {
-      if (cached) return cached;
-      return fetch(event.request)
-        .then((response) => {
-          if (response && response.status === 200 && response.type === 'basic') {
-            const clone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-          }
-          return response;
+    fetch(event.request)
+      .then((response) => {
+        if (response && response.status === 200 && response.type === 'basic') {
+          const clone = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+        }
+        return response;
+      })
+      .catch(() =>
+        caches.match(event.request, { ignoreSearch: true }).then((cached) => {
+          if (cached) return cached;
+          if (isNavigate) return caches.match('./index.html');
+          return Response.error();
         })
-        .catch(() => (isNavigate ? caches.match('./index.html') : Response.error()));
-    })
+      )
   );
 });
 
