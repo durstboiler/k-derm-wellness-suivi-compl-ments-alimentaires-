@@ -63,7 +63,13 @@ async function applyPalette(paletteName, save = true) {
   if (save) {
     const settings = (await dbGet('settings', 'app_settings')) || { key: 'app_settings' };
     settings.palette = paletteName;
+    settings.activeCustomThemeId = null;
+    settings.appearance = { ...NEUTRAL_APPEARANCE };
     await dbPut('settings', settings);
+    clearAppliedAppearance();
+    appearanceDraft = { ...NEUTRAL_APPEARANCE };
+    refreshAppearanceControls();
+    highlightSelectedTheme(settings);
     await refreshDashboard();
   }
 }
@@ -106,13 +112,30 @@ async function toggleHighContrast(enabled) {
   await dbPut('settings', settings);
 }
 
-let appearanceState = { brightness: 100, contrast: 100, hue: 0, saturation: 100 };
+const NEUTRAL_APPEARANCE = { brightness: 100, contrast: 100, hue: 0, saturation: 100 };
+
+let appearanceDraft = { ...NEUTRAL_APPEARANCE };
+let appliedAppearance = { ...NEUTRAL_APPEARANCE };
+
+function normalizeAppearance(src) {
+  const a = src || {};
+  const num = (v, fallback) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : fallback;
+  };
+  return {
+    brightness: num(a.brightness, 100),
+    contrast: num(a.contrast, 100),
+    hue: num(a.hue, 0),
+    saturation: num(a.saturation, 100)
+  };
+}
 
 function applyAppearanceFilters() {
-  const b = Number(appearanceState.brightness) || 100;
-  const c = Number(appearanceState.contrast) || 100;
-  const h = Number(appearanceState.hue) || 0;
-  const s = Number(appearanceState.saturation) || 100;
+  const b = appliedAppearance.brightness;
+  const c = appliedAppearance.contrast;
+  const h = appliedAppearance.hue;
+  const s = appliedAppearance.saturation;
   const isNeutral = (b === 100 && c === 100 && h === 0 && s === 100);
   const filterValue = isNeutral ? '' : `brightness(${b}%) contrast(${c}%) hue-rotate(${h}deg) saturate(${s}%)`;
 
@@ -127,10 +150,10 @@ function refreshAppearanceLabels() {
   const lblC = document.getElementById('lblContrast');
   const lblH = document.getElementById('lblHue');
   const lblS = document.getElementById('lblSaturation');
-  if (lblB) lblB.innerText = `${appearanceState.brightness} %`;
-  if (lblC) lblC.innerText = `${appearanceState.contrast} %`;
-  if (lblH) lblH.innerText = `${appearanceState.hue}°`;
-  if (lblS) lblS.innerText = `${appearanceState.saturation} %`;
+  if (lblB) lblB.innerText = `${appearanceDraft.brightness} %`;
+  if (lblC) lblC.innerText = `${appearanceDraft.contrast} %`;
+  if (lblH) lblH.innerText = `${appearanceDraft.hue}°`;
+  if (lblS) lblS.innerText = `${appearanceDraft.saturation} %`;
 }
 
 function refreshAppearanceControls() {
@@ -138,37 +161,54 @@ function refreshAppearanceControls() {
     const el = document.getElementById(id);
     if (el) el.value = val;
   };
-  setVal('rngBrightness', appearanceState.brightness);
-  setVal('rngContrast', appearanceState.contrast);
-  setVal('rngHue', appearanceState.hue);
-  setVal('rngSaturation', appearanceState.saturation);
+  setVal('rngBrightness', appearanceDraft.brightness);
+  setVal('rngContrast', appearanceDraft.contrast);
+  setVal('rngHue', appearanceDraft.hue);
+  setVal('rngSaturation', appearanceDraft.saturation);
   refreshAppearanceLabels();
 }
 
 function loadAppearanceFromSettings(settings) {
-  const a = (settings && settings.appearance) || {};
-  appearanceState = {
-    brightness: a.brightness ?? 100,
-    contrast: a.contrast ?? 100,
-    hue: a.hue ?? 0,
-    saturation: a.saturation ?? 100
-  };
+  const hasActiveCustom = !!(settings && settings.activeCustomThemeId);
+  appliedAppearance = normalizeAppearance(hasActiveCustom ? settings.appearance : null);
+  appearanceDraft = { ...appliedAppearance };
   applyAppearanceFilters();
 }
 
-async function persistAppearanceSettings() {
-  const settings = (await dbGet('settings', 'app_settings')) || { key: 'app_settings' };
-  settings.appearance = { ...appearanceState };
-  await dbPut('settings', settings);
+function clearAppliedAppearance() {
+  appliedAppearance = { ...NEUTRAL_APPEARANCE };
+  applyAppearanceFilters();
 }
 
 function onAppearanceSliderChange(key, rawValue) {
   const val = parseInt(rawValue, 10);
   if (isNaN(val)) return;
-  appearanceState[key] = val;
+  appearanceDraft[key] = val;
   refreshAppearanceLabels();
-  applyAppearanceFilters();
-  persistAppearanceSettings();
+}
+
+function highlightSelectedTheme(settings) {
+  const group = document.getElementById('paletteSelectionGroup');
+  if (!group) return;
+  const activePalette = getCurrentPalette();
+  const activeCustomId = settings && settings.activeCustomThemeId ? settings.activeCustomThemeId : null;
+
+  group.querySelectorAll('button').forEach(btn => {
+    const isCustom = btn.hasAttribute('data-custom-theme');
+    let isSelected = false;
+    if (isCustom) {
+      isSelected = !!activeCustomId && btn.getAttribute('data-custom-theme') === activeCustomId;
+    } else {
+      isSelected = !activeCustomId && btn.getAttribute('data-palette') === activePalette;
+    }
+    if (isSelected) {
+      btn.classList.add('theme-border-strong', 'btn-primary');
+      btn.classList.remove('btn-secondary');
+    } else {
+      btn.classList.remove('theme-border-strong', 'btn-primary');
+      btn.classList.add('btn-secondary');
+    }
+  });
 }
 
 function renderCustomThemeButtons(themes) {
@@ -197,29 +237,23 @@ async function applyCustomTheme(themeId) {
   const theme = list.find(t => t.id === themeId);
   if (!theme) return;
 
-  if (theme.palette) {
-    await applyPalette(theme.palette, true);
-  }
-
+  document.body.classList.remove('theme-peche', 'theme-lin', 'theme-terracotta', 'theme-kozo');
+  document.body.classList.add(`theme-${theme.palette || 'peche'}`);
   document.body.classList.toggle('light-theme', !!theme.light);
   updateThemeUI(!!theme.light);
 
-  const a = theme.appearance || {};
-  appearanceState = {
-    brightness: a.brightness ?? 100,
-    contrast: a.contrast ?? 100,
-    hue: a.hue ?? 0,
-    saturation: a.saturation ?? 100
-  };
+  appliedAppearance = normalizeAppearance(theme.appearance);
+  appearanceDraft = { ...appliedAppearance };
   applyAppearanceFilters();
   refreshAppearanceControls();
 
-  const fresh = (await dbGet('settings', 'app_settings')) || { key: 'app_settings' };
-  fresh.theme = theme.light ? 'light' : 'dark';
-  fresh.palette = theme.palette || fresh.palette || 'peche';
-  fresh.appearance = { ...appearanceState };
-  await dbPut('settings', fresh);
-  renderCustomThemeButtons(fresh.customThemes || []);
+  settings.palette = theme.palette || 'peche';
+  settings.theme = theme.light ? 'light' : 'dark';
+  settings.appearance = { ...appliedAppearance };
+  settings.activeCustomThemeId = theme.id;
+  await dbPut('settings', settings);
+
+  highlightSelectedTheme(settings);
   await refreshDashboard();
 }
 
@@ -232,17 +266,24 @@ async function saveCurrentCustomTheme() {
   }
   const settings = (await dbGet('settings', 'app_settings')) || { key: 'app_settings' };
   if (!Array.isArray(settings.customThemes)) settings.customThemes = [];
-  settings.customThemes.push({
+  const newTheme = {
     id: 'ct-' + Date.now(),
     name,
     palette: getCurrentPalette(),
     light: document.body.classList.contains('light-theme'),
-    appearance: { ...appearanceState }
-  });
+    appearance: { ...appearanceDraft }
+  };
+  settings.customThemes.push(newTheme);
+  settings.activeCustomThemeId = newTheme.id;
+  settings.appearance = { ...newTheme.appearance };
   await dbPut('settings', settings);
+
   if (input) input.value = '';
+  appliedAppearance = { ...newTheme.appearance };
+  applyAppearanceFilters();
   renderCustomThemeButtons(settings.customThemes);
-  alert(`Thème « ${name} » enregistré.`);
+  highlightSelectedTheme(settings);
+  alert(`Thème « ${name} » enregistré et sélectionné.`);
 }
 
 // --- SPLASH & EN-TÊTE ---
@@ -872,17 +913,6 @@ async function openSettingsModal() {
     notifyBtn.className = 'px-2.5 py-1 badge-box-optimal text-[11px] font-semibold';
   }
 
-  const activePalette = getCurrentPalette();
-  document.querySelectorAll('#paletteSelectionGroup button').forEach(btn => {
-    if (btn.getAttribute('data-palette') === activePalette) {
-      btn.classList.add('theme-border-strong', 'btn-primary');
-      btn.classList.remove('btn-secondary');
-    } else {
-      btn.classList.remove('theme-border-strong', 'btn-primary');
-      btn.classList.add('btn-secondary');
-    }
-  });
-
   document.getElementById('chkHighContrast').checked = !!settings.highContrast;
   const debugEnabled = !!settings.debugMode;
   const chkDebug = document.getElementById('chkDebugMode');
@@ -897,6 +927,7 @@ async function openSettingsModal() {
   loadAppearanceFromSettings(settings);
   refreshAppearanceControls();
   renderCustomThemeButtons(settings.customThemes || []);
+  highlightSelectedTheme(settings);
 
   document.getElementById('settingsModal').classList.remove('hidden');
 }
@@ -1178,6 +1209,18 @@ async function openScheduledReminderModal(slotId = 'all', slotLabel = 'Rappel de
     const aOcc = document.getElementById('srArrowOccasional');
     if (aOcc) aOcc.innerText = '▸';
 
+    const profile = activeProfileId ? await dbGet('userProfiles', activeProfileId) : null;
+    const notesBlock = document.getElementById('srDailyNotesBlock');
+    const notesInput = document.getElementById('srDailyNotesInput');
+    if (notesBlock && notesInput) {
+      if (profile && profile.showDailyNotes) {
+        notesBlock.classList.remove('hidden');
+        notesInput.value = log.notes || '';
+      } else {
+        notesBlock.classList.add('hidden');
+      }
+    }
+
     switchScheduledReminderTab('doses');
     document.getElementById('scheduledReminderModal').classList.remove('hidden');
   } catch (err) {
@@ -1243,6 +1286,11 @@ async function validateScheduledReminderScreen() {
         log.factorEntries[factorId] = value;
       }
     });
+    const notesBlock = document.getElementById('srDailyNotesBlock');
+    const notesInput = document.getElementById('srDailyNotesInput');
+    if (notesBlock && notesInput && !notesBlock.classList.contains('hidden')) {
+      log.notes = notesInput.value;
+    }
     await dbPut('dailyLogs', log);
     reminderFactorDrafts = {};
     reminderCheckDrafts = {};

@@ -11,21 +11,66 @@ let editingTreatmentTarget = null; // null | { context: 'wizard'|'manager', inde
 const DEFAULT_PROFILE_FACTORS = [
   { id: 'f-1', label: 'Qualité du Sommeil', category: 'favorite', defaultValue: 7, colorIndex: 0, evalType: 'score', weekMode: 'calendar', weekDays: [1, 2, 3, 4, 5, 6, 7], intervalDays: 1 },
   { id: 'f-2', label: 'Niveau d’Énergie', category: 'favorite', defaultValue: 6, colorIndex: 1, evalType: 'score', weekMode: 'calendar', weekDays: [1, 2, 3, 4, 5, 6, 7], intervalDays: 1 },
-  { id: 'f-5', label: 'Trouble Digestif (Nausée/Ballonnement)', category: 'occasional', type: 'boolean', colorIndex: 4, evalType: 'check', weekMode: 'calendar', weekDays: [1, 2, 3, 4, 5, 6, 7], intervalDays: 1 },
   { id: 'f-6', label: 'Poids', category: 'occasional', colorIndex: 5, evalType: 'notify', inputMode: 'number', weekMode: 'calendar', weekDays: [1, 2, 3, 4, 5, 6, 7], intervalDays: 1 }
 ];
+
+function populateBirthDateSelects() {
+  const daySel = document.getElementById('obBirthDay');
+  const monthSel = document.getElementById('obBirthMonth');
+  const yearSel = document.getElementById('obBirthYear');
+
+  if (daySel && daySel.options.length === 0) {
+    let html = '<option value="">Jour</option>';
+    for (let d = 1; d <= 31; d++) html += `<option value="${d}">${d}</option>`;
+    daySel.innerHTML = html;
+  }
+  if (monthSel && monthSel.options.length === 0) {
+    const months = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
+    let html = '<option value="">Mois</option>';
+    months.forEach((m, i) => { html += `<option value="${i + 1}">${m}</option>`; });
+    monthSel.innerHTML = html;
+  }
+  if (yearSel && yearSel.options.length === 0) {
+    const nowYear = new Date().getFullYear();
+    let html = '<option value="">Année</option>';
+    for (let y = nowYear; y >= nowYear - 110; y--) html += `<option value="${y}">${y}</option>`;
+    yearSel.innerHTML = html;
+  }
+}
 
 function getBirthDateField() {
   return document.getElementById('obBirthDate') || document.getElementById('obAge');
 }
 
 function readBirthDateValue() {
+  const daySel = document.getElementById('obBirthDay');
+  const monthSel = document.getElementById('obBirthMonth');
+  const yearSel = document.getElementById('obBirthYear');
+  if (daySel && monthSel && yearSel) {
+    const d = daySel.value;
+    const m = monthSel.value;
+    const y = yearSel.value;
+    if (!d || !m || !y) return '';
+    return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  }
   const el = getBirthDateField();
   if (!el || typeof el.value !== 'string') return '';
   return el.value.trim();
 }
 
 function writeBirthDateValue(value) {
+  populateBirthDateSelects();
+  const daySel = document.getElementById('obBirthDay');
+  const monthSel = document.getElementById('obBirthMonth');
+  const yearSel = document.getElementById('obBirthYear');
+
+  if (daySel && monthSel && yearSel) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || ''));
+    daySel.value = match ? String(parseInt(match[3], 10)) : '';
+    monthSel.value = match ? String(parseInt(match[2], 10)) : '';
+    yearSel.value = match ? match[1] : '';
+    return;
+  }
   const el = getBirthDateField();
   if (el) el.value = value || '';
 }
@@ -464,42 +509,48 @@ async function openOnboardingWizard() {
   if (closeBtn) closeBtn.classList.toggle('hidden', !activeProfileId);
 
   const defaults = await getConfiguredDefaultSlotHours();
-  wizardTreatmentsBuffer = [
-    {
-      id: 't-' + Date.now() + '-1',
-      name: 'Magnésium Bisglycinate',
-      form: 'Gélule',
-      posologyValue: 2,
-      posologyUnit: 'quantité',
-      stockAlertEnabled: false,
-      stockRemaining: null,
-      stockThreshold: null,
-      onsetRange: '7 à 14 jours',
-      optimalRange: '4 à 8 semaines',
-      slots: ['matin', 'soir'],
-      slotHours: { matin: defaults.matin, soir: defaults.soir }
-    },
-    {
-      id: 't-' + Date.now() + '-2',
-      name: 'Vitamine D3 + K2',
-      form: 'Goutte',
-      posologyValue: 2,
-      posologyUnit: 'quantité',
-      stockAlertEnabled: false,
-      stockRemaining: null,
-      stockThreshold: null,
-      onsetRange: '2 à 4 semaines',
-      optimalRange: '2 à 3 mois',
-      slots: ['matin'],
-      slotHours: { matin: defaults.matin }
-    }
-  ];
+  const appSettings = (await dbGet('settings', 'app_settings')) || {};
+  wizardTreatmentsBuffer = [];
+  if (appSettings.debugMode) {
+    wizardTreatmentsBuffer = [
+      {
+        id: 't-' + Date.now() + '-1',
+        name: 'Magnésium Bisglycinate',
+        form: 'Gélule',
+        posologyValue: 2,
+        posologyUnit: 'quantité',
+        stockAlertEnabled: false,
+        stockRemaining: null,
+        stockThreshold: null,
+        onsetRange: '7 à 14 jours',
+        optimalRange: '4 à 8 semaines',
+        slots: ['matin', 'soir'],
+        slotHours: { matin: defaults.matin, soir: defaults.soir }
+      },
+      {
+        id: 't-' + Date.now() + '-2',
+        name: 'Vitamine D3 + K2',
+        form: 'Goutte',
+        posologyValue: 2,
+        posologyUnit: 'quantité',
+        stockAlertEnabled: false,
+        stockRemaining: null,
+        stockThreshold: null,
+        onsetRange: '2 à 4 semaines',
+        optimalRange: '2 à 3 mois',
+        slots: ['matin'],
+        slotHours: { matin: defaults.matin }
+      }
+    ];
+  }
   wizardFactorsBuffer = DEFAULT_PROFILE_FACTORS.map(f => ({ ...f }));
 
   document.getElementById('obName').value = '';
   writeBirthDateValue('');
   document.getElementById('obWeight').value = '';
   document.getElementById('obNotes').value = '';
+  const notesChk = document.getElementById('chkShowDailyNotes');
+  if (notesChk) notesChk.checked = false;
 
   await resetTreatmentEditorForm();
   await updateWizardUI();
@@ -532,6 +583,8 @@ async function openEditProfileWizard(profileId) {
   writeBirthDateValue(profile.birthDate || '');
   document.getElementById('obWeight').value = profile.weight ?? '';
   document.getElementById('obNotes').value = profile.notes || '';
+  const notesChk = document.getElementById('chkShowDailyNotes');
+  if (notesChk) notesChk.checked = !!profile.showDailyNotes;
 
   const allTreatments = await dbGetAll('treatments');
   wizardTreatmentsBuffer = allTreatments
@@ -584,7 +637,7 @@ async function updateWizardUI() {
   } else if (wizardCurrentStep === 3) {
     mountTreatmentEditorIn('managerFormMount');
     document.getElementById('wizardStep3').classList.remove('hidden');
-    document.getElementById('wizardSubtitle').innerText = 'Étape 3 sur 3 : Facteurs de bien-être';
+    document.getElementById('wizardSubtitle').innerText = 'Étape 3 sur 3 : Facteurs de Suivis santé';
     d3.className = 'w-2.5 h-2.5 rounded-full btn-primary';
     prevBtn.disabled = false;
     nextBtn.innerText = wizardEditingProfileId ? 'Enregistrer les modifications' : 'Valider & Démarrer la cure';
@@ -1059,7 +1112,8 @@ async function finalizeWizard() {
     name,
     birthDate: readBirthDateValue() || null,
     weight: parseFloat(document.getElementById('obWeight').value) || null,
-    notes: document.getElementById('obNotes').value.trim()
+    notes: document.getElementById('obNotes').value.trim(),
+    showDailyNotes: !!(document.getElementById('chkShowDailyNotes') && document.getElementById('chkShowDailyNotes').checked)
   };
 
   await dbPut('userProfiles', savedProfile);

@@ -135,6 +135,16 @@ async function getProfileFactors() {
       await dbPut('factors', f);
     }
   }
+  const keptFactors = [];
+  for (const f of scoped) {
+    const labelLc = (f.label || '').trim().toLowerCase();
+    if (labelLc.startsWith('trouble digestif')) {
+      await dbDelete('factors', f.id);
+      continue;
+    }
+    keptFactors.push(f);
+  }
+  scoped = keptFactors;
   if (typeof DEFAULT_PROFILE_FACTORS !== 'undefined') {
     const poidsDef = DEFAULT_PROFILE_FACTORS.find(d => d.id === 'f-6');
     const hasPoids = scoped.some(f => (f.label || '').trim().toLowerCase() === 'poids');

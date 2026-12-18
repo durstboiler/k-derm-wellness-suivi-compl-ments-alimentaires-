@@ -113,7 +113,7 @@
     <section class="theme-surface p-4 theme-border glow-card space-y-4">
       <div class="flex items-center justify-between theme-border-b pb-2">
         <div>
-          <h2 class="text-sm font-semibold theme-text-heading">Facteurs de Bien-être</h2>
+          <h2 class="text-sm font-semibold theme-text-heading">Facteurs de Suivis santé</h2>
           <p class="text-xs theme-text-subtle">Évaluation quotidienne sur 10</p>
         </div>
         <div class="text-right">
@@ -213,7 +213,11 @@
           <div class="grid grid-cols-2 gap-2">
             <div>
               <label class="text-xs theme-text-muted block mb-1">Date de naissance</label>
-              <input type="date" id="obBirthDate" class="w-full px-3 py-2 input-theme text-sm">
+              <div class="grid grid-cols-3 gap-1">
+                <select id="obBirthDay" class="w-full px-1.5 py-2 input-theme text-xs"></select>
+                <select id="obBirthMonth" class="w-full px-1.5 py-2 input-theme text-xs"></select>
+                <select id="obBirthYear" class="w-full px-1.5 py-2 input-theme text-xs"></select>
+              </div>
             </div>
             <div>
               <label class="text-xs theme-text-muted block mb-1">Poids (kg)</label>
@@ -238,10 +242,17 @@
           <div id="wizardStep2FormMount"></div>
         </div>
 
-        <!-- Étape 3 : Facteurs de bien-être & ajout manuel -->
+        <!-- Étape 3 : Facteurs de Suivis santé & ajout manuel -->
         <div id="wizardStep3" class="space-y-3 hidden">
-          <p class="text-xs theme-text-muted">Facteurs de bien-être à suivre quotidiennement :</p>
+          <p class="text-xs theme-text-muted">Facteurs de Suivis santé à suivre quotidiennement :</p>
           <div id="wizardFactorsList" class="space-y-2"></div>
+          <div class="flex items-center justify-between p-2.5 theme-inner theme-border">
+            <div>
+              <span class="text-xs font-medium theme-text-heading block">Notes et observations du jour</span>
+              <span class="text-[10px] theme-text-subtle">Affiche le champ de notes dans les notifications</span>
+            </div>
+            <input type="checkbox" id="chkShowDailyNotes" class="theme-checkbox">
+          </div>
           <div class="theme-inner p-3 theme-border space-y-2">
             <div class="text-xs font-semibold theme-text-heading">Ajouter un facteur manuellement</div>
             <div class="flex space-x-2">
@@ -869,6 +880,11 @@
               <span id="srArrowOccasional" class="text-xs theme-text-muted">▸</span>
             </button>
             <div id="srFactorsOccasionalList" class="space-y-2.5 hidden"></div>
+          </div>
+
+          <div id="srDailyNotesBlock" class="pt-2 theme-border-t space-y-1.5 hidden">
+            <h3 class="text-[11px] font-bold uppercase tracking-wider theme-text-heading">Notes et observations du jour</h3>
+            <textarea id="srDailyNotesInput" rows="2" class="w-full p-2.5 input-theme text-xs resize-none" placeholder="Ressenti général, sommeil agité, repas particulier..."></textarea>
           </div>
         </section>
       </div>
