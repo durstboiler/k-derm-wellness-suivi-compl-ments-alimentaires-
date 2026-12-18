@@ -2,12 +2,15 @@
  * db.js — Couche de persistance locale IndexedDB & sauvegarde JSON
  */
 const DB_NAME = 'k-derm-wellness-db';
-const DB_VERSION = 3;
+const DB_VERSION = 2;
 let dbInstance = null;
 
 function openDatabase() {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    // Ouverture SANS numéro de version : aucune montée de version forcée, donc aucun
+    // blocage IndexedDB ("blocked") possible sur Android si une autre instance garde la base ouverte.
+    const req = indexedDB.open(DB_NAME);
+
     req.onupgradeneeded = (e) => {
       const db = e.target.result;
       if (!db.objectStoreNames.contains('userProfiles')) db.createObjectStore('userProfiles', { keyPath: 'id' });
@@ -23,12 +26,18 @@ function openDatabase() {
         db.createObjectStore('dailyLogs', { keyPath: 'id' });
       }
       if (!db.objectStoreNames.contains('settings')) db.createObjectStore('settings', { keyPath: 'key' });
-      if (!db.objectStoreNames.contains('informations')) db.createObjectStore('informations', { keyPath: 'id' });
     };
     req.onsuccess = (e) => {
-      dbInstance = e.target.result;
-      window.AppLogger?.info('db.js::openDatabase', 'Base IndexedDB ouverte (v2 cloisonnée par profil)');
+      const db = e.target.result;
+      db.onversionchange = () => {
+        try { db.close(); } catch (_) {}
+      };
+      dbInstance = db;
+      window.AppLogger?.info('db.js::openDatabase', 'Base IndexedDB ouverte', { version: db.version });
       resolve(dbInstance);
+    };
+    req.onblocked = () => {
+      window.AppLogger?.warn('db.js::openDatabase', 'Ouverture IndexedDB bloquée par une autre instance');
     };
     req.onerror = (e) => {
       window.AppLogger?.error('db.js::openDatabase', 'Erreur ouverture IndexedDB', e.target.error);
@@ -102,9 +111,46 @@ async function getProfileTreatments() {
   return all.filter(t => t.profileId === activeProfileId);
 }
 
+async function loadInformationsList() {
+  try {
+    const rec = await dbGet('settings', 'informations');
+    if (rec && Array.isArray(rec.items)) return rec.items;
+  } catch (_) {}
+
+  // Migration douce depuis l'ancien object store 'informations' s'il existe encore
+  let migrated = [];
+  try {
+    if (dbInstance && dbInstance.objectStoreNames.contains('informations')) {
+      const legacy = await dbGetAll('informations');
+      if (Array.isArray(legacy)) migrated = legacy;
+    }
+  } catch (_) {}
+
+  try {
+    await dbPut('settings', { key: 'informations', items: migrated });
+  } catch (_) {}
+  return migrated;
+}
+
+async function saveInformationsList(items) {
+  const list = Array.isArray(items) ? items : [];
+  await dbPut('settings', { key: 'informations', items: list });
+}
+
+async function addInformationRecord(info) {
+  const list = await loadInformationsList();
+  const idx = list.findIndex(i => i && i.id === info.id);
+  if (idx >= 0) list[idx] = info; else list.push(info);
+  await saveInformationsList(list);
+}
+
+async function deleteInformationRecord(infoId) {
+  const list = await loadInformationsList();
+  await saveInformationsList(list.filter(i => i && i.id !== infoId));
+}
+
 async function getProfileInformations() {
-  if (!dbInstance || !dbInstance.objectStoreNames.contains('informations')) return [];
-  const all = await dbGetAll('informations');
+  const all = await loadInformationsList();
   if (!activeProfileId) return all;
   return all.filter(i => i.profileId === activeProfileId);
 }
@@ -305,7 +351,7 @@ async function buildFullBackup() {
     treatments: await dbGetAll('treatments'),
     factors: await dbGetAll('factors'),
     dailyLogs: await dbGetAll('dailyLogs'),
-    informations: (dbInstance && dbInstance.objectStoreNames.contains('informations')) ? await dbGetAll('informations') : [],
+    informations: await loadInformationsList(),
     preferences: {
       theme: settings.theme || 'dark',
       palette: settings.palette || 'bois',
@@ -579,9 +625,16 @@ async function handleImportJsonFile(event) {
           if (!l.id && l.profileId && l.date) l.id = `${l.profileId}_${l.date}`;
           await dbPut('dailyLogs', l);
         }
-        for (const inf of (parsed.informations || [])) {
-          if (!inf.profileId && fallbackProfileId) inf.profileId = fallbackProfileId;
-          if (inf.id) await dbPut('informations', inf);
+        if (Array.isArray(parsed.informations) && parsed.informations.length > 0) {
+          const current = await loadInformationsList();
+          const merged = [...current];
+          parsed.informations.forEach(inf => {
+            if (!inf || !inf.id) return;
+            if (!inf.profileId && fallbackProfileId) inf.profileId = fallbackProfileId;
+            const idx = merged.findIndex(x => x && x.id === inf.id);
+            if (idx >= 0) merged[idx] = inf; else merged.push(inf);
+          });
+          await saveInformationsList(merged);
         }
 
         window.AppLogger?.info('db.js::handleImportJsonFile', 'Import JSON réussi', { schemaVersion: parsed.schemaVersion, profils: parsed.profiles.length });

@@ -1118,14 +1118,14 @@ async function submitInformationEditorForm() {
     time
   };
 
-  await dbPut('informations', info);
+  await addInformationRecord(info);
   window.AppLogger?.info('wizard.js::submitInformationEditorForm', 'Information ajoutée', { id: info.id, title });
   resetInformationEditorForm();
   await renderWizardTreatmentsList();
 }
 
 async function removeInformationFromManager(infoId) {
-  await dbDelete('informations', infoId);
+  await deleteInformationRecord(infoId);
   await renderWizardTreatmentsList();
 }
 
@@ -1455,11 +1455,10 @@ async function deleteProfile(profileId) {
       if (l.profileId === profileId) await dbDelete('dailyLogs', l.id);
     }
 
-    if (dbInstance && dbInstance.objectStoreNames.contains('informations')) {
-      const allInfos = await dbGetAll('informations');
-      for (const inf of allInfos) {
-        if (inf.profileId === profileId) await dbDelete('informations', inf.id);
-      }
+    if (typeof loadInformationsList === 'function') {
+      const allInfos = await loadInformationsList();
+      const remaining = allInfos.filter(inf => !inf || inf.profileId !== profileId);
+      if (remaining.length !== allInfos.length) await saveInformationsList(remaining);
     }
 
     window.AppLogger?.warn('wizard.js::deleteProfile', 'Profil supprimé', { profileId, name: profile.name });

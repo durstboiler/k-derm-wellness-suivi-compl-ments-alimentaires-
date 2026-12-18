@@ -89,6 +89,14 @@ function bindGlobalEvents() {
 }
 
 async function initApp() {
+  // Filet de sécurité : ne jamais rester bloqué sur l'écran d'introduction
+  setTimeout(() => {
+    const splash = document.getElementById('welcomeSplash');
+    if (splash && splash.style.display !== 'none' && splash.style.opacity !== '0') {
+      dismissSplashScreen();
+    }
+  }, 8000);
+
   try {
     window.AppLogger?.info('app.js::initApp', 'Démarrage application Suivi Compléments & Bien-être');
     bindGlobalEvents();
@@ -96,6 +104,7 @@ async function initApp() {
     await openDatabase();
   } catch (err) {
     window.AppLogger?.error('app.js::initApp', 'Erreur critique au démarrage', err);
+    try { dismissSplashScreen(); } catch (_) {}
     return;
   }
 

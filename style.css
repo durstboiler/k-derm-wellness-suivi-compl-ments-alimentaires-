@@ -974,9 +974,7 @@ body.light-theme::before {
     color: #111827 !important;
   }
 }
-FILE: sw.js
-<<<<<<< SEARCH
-const CACHE_NAME = 'k-derm-wellness-v18';
+const CACHE_NAME = 'k-derm-wellness-v19';
 =======
 const CACHE_NAME = 'k-derm-wellness-v19';
 >>>>>>> REPLACE
