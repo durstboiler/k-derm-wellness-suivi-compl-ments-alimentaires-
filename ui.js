@@ -373,16 +373,32 @@ async function renderEvaluationFactors(dailyLog, allFactors) {
     const colorIdx = typeof factor.colorIndex === 'number' ? (factor.colorIndex % 6) : (idx % 6);
 
     if (factor.category === 'occasional') {
-      const checked = !!dailyLog.occasional[factor.id];
       const div = document.createElement('div');
       div.className = `flex items-center justify-between p-2.5 rounded-lg theme-inner theme-border factor-color-${colorIdx}`;
-      div.innerHTML = `
+      const labelHtml = `
         <span class="text-xs font-medium theme-text-main flex items-center space-x-2">
           <span class="w-2 h-2 rounded-full factor-dot-${colorIdx} inline-block"></span>
           <span>${factor.label}</span>
         </span>
-        <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleOccasional('${factor.id}', this.checked)" class="theme-checkbox">
       `;
+      if (factor.evalType === 'notify') {
+        const mode = factor.inputMode === 'text' ? 'text' : 'number';
+        const storedEntry = dailyLog.factorEntries ? dailyLog.factorEntries[factor.id] : '';
+        const entryValue = storedEntry !== undefined && storedEntry !== null ? String(storedEntry).replace(/"/g, '&quot;') : '';
+        div.innerHTML = `
+          ${labelHtml}
+          <input type="${mode === 'text' ? 'text' : 'number'}" ${mode === 'number' ? 'inputmode="numeric" step="any"' : ''}
+                 value="${entryValue}"
+                 oninput="updateFactorEntry('${factor.id}', this.value)"
+                 class="w-24 px-2 py-1 input-theme text-xs">
+        `;
+      } else {
+        const checked = !!dailyLog.occasional[factor.id];
+        div.innerHTML = `
+          ${labelHtml}
+          <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleOccasional('${factor.id}', this.checked)" class="theme-checkbox">
+        `;
+      }
       occ.appendChild(div);
       return;
     }
@@ -475,6 +491,13 @@ async function updateSlider(factorId, value) {
 async function toggleOccasional(factorId, checked) {
   const log = await getOrCreateDailyLog(currentDate);
   log.occasional[factorId] = checked;
+  await dbPut('dailyLogs', log);
+}
+
+async function updateFactorEntry(factorId, value) {
+  const log = await getOrCreateDailyLog(currentDate);
+  if (!log.factorEntries) log.factorEntries = {};
+  log.factorEntries[factorId] = value;
   await dbPut('dailyLogs', log);
 }
 
@@ -767,6 +790,7 @@ const firedRemindersSession = new Set();
 
 let reminderFactorDrafts = {};
 let reminderCheckDrafts = {};
+let reminderEntryDrafts = {};
 let reminderDraftKey = null;
 
 const DEFAULT_SLOT_HOURS = {
@@ -877,6 +901,7 @@ function toggleReminderFactorSection(section) {
 function getReminderFactorEvalType(f) {
   if (f.evalType === 'check') return 'check';
   if (f.evalType === 'score') return 'score';
+  if (f.evalType === 'notify') return 'notify';
   return f.category === 'occasional' ? 'check' : 'score';
 }
 
@@ -896,6 +921,20 @@ function buildReminderFactorCard(f, log) {
         <span class="text-[10px] theme-text-subtle">Évaluation (cocher si présent)</span>
         <input type="checkbox" ${checked ? 'checked' : ''} onchange="onReminderCheckToggle('${f.id}', this.checked)" class="theme-checkbox">
       </label>
+    `;
+  } else if (evalType === 'notify') {
+    const mode = f.inputMode === 'text' ? 'text' : 'number';
+    const storedEntry = log.factorEntries ? log.factorEntries[f.id] : undefined;
+    const draftEntry = reminderEntryDrafts[f.id];
+    const currentEntry = draftEntry !== undefined ? draftEntry : storedEntry;
+    const entryValue = currentEntry !== undefined && currentEntry !== null ? String(currentEntry).replace(/"/g, '&quot;') : '';
+    evaluationHtml = `
+      <div class="flex justify-between items-center text-xs">
+        <span class="text-[10px] theme-text-subtle">Saisie ${mode === 'text' ? 'texte' : 'valeur'}</span>
+      </div>
+      <input type="${mode === 'text' ? 'text' : 'number'}" ${mode === 'number' ? 'inputmode="numeric" step="any"' : ''} value="${entryValue}"
+             oninput="onReminderEntryInput('${f.id}', this.value)"
+             class="w-full px-2 py-1.5 input-theme text-xs">
     `;
   } else {
     const storedVal = log.evaluations ? log.evaluations[f.id] : undefined;
@@ -957,6 +996,10 @@ function onReminderCheckToggle(factorId, checked) {
   reminderCheckDrafts[factorId] = !!checked;
 }
 
+function onReminderEntryInput(factorId, value) {
+  reminderEntryDrafts[factorId] = value;
+}
+
 async function openScheduledReminderModal(slotId = 'all', slotLabel = 'Rappel de prise') {
   try {
     lastTriggeredReminderSlot = slotId;
@@ -973,6 +1016,7 @@ async function openScheduledReminderModal(slotId = 'all', slotLabel = 'Rappel de
     if (reminderDraftKey !== draftKey) {
       reminderFactorDrafts = {};
       reminderCheckDrafts = {};
+      reminderEntryDrafts = {};
       reminderDraftKey = draftKey;
     }
 
@@ -1047,9 +1091,16 @@ async function validateScheduledReminderScreen() {
         log.occasional[factorId] = !!checked;
       }
     });
+    if (!log.factorEntries) log.factorEntries = {};
+    Object.entries(reminderEntryDrafts).forEach(([factorId, value]) => {
+      if (factorId) {
+        log.factorEntries[factorId] = value;
+      }
+    });
     await dbPut('dailyLogs', log);
     reminderFactorDrafts = {};
     reminderCheckDrafts = {};
+    reminderEntryDrafts = {};
     reminderDraftKey = null;
     window.AppLogger?.info('ui.js::validateScheduledReminderScreen', 'Prises et facteurs validés depuis le rappel', { date: currentDate });
     closeScheduledReminderModal();

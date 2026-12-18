@@ -212,8 +212,8 @@
           </div>
           <div class="grid grid-cols-2 gap-2">
             <div>
-              <label class="text-xs theme-text-muted block mb-1">Âge</label>
-              <input type="number" id="obAge" class="w-full px-3 py-2 input-theme text-sm" placeholder="35">
+              <label class="text-xs theme-text-muted block mb-1">Date de naissance</label>
+              <input type="date" id="obBirthDate" class="w-full px-3 py-2 input-theme text-sm">
             </div>
             <div>
               <label class="text-xs theme-text-muted block mb-1">Poids (kg)</label>
@@ -241,9 +241,6 @@
         <!-- Étape 3 : Facteurs de bien-être & ajout manuel -->
         <div id="wizardStep3" class="space-y-3 hidden">
           <p class="text-xs theme-text-muted">Facteurs de bien-être à suivre quotidiennement :</p>
-          <div class="theme-inner p-2.5 theme-border text-[10px] theme-text-subtle leading-snug">
-            ℹ️ Pour des raisons de praticité, il est conseillé de limiter le nombre de facteurs au strict nécessaire afin de ne pas mobiliser trop de temps sur chaque notification.
-          </div>
           <div id="wizardFactorsList" class="space-y-2"></div>
           <div class="theme-inner p-3 theme-border space-y-2">
             <div class="text-xs font-semibold theme-text-heading">Ajouter un facteur manuellement</div>
@@ -253,10 +250,6 @@
                 <option value="favorite">Journalier</option>
                 <option value="occasional">Ponctuel</option>
               </select>
-            </div>
-            <div class="text-[10px] theme-text-subtle leading-snug">
-              Journalier : Affichage visible. Fréquence fixe journalière.<br>
-              Ponctuel : Menu déroulant. Fréquence réglable.
             </div>
             <button type="button" onclick="addCustomFactorInWizard()" class="w-full py-1.5 btn-primary text-xs font-bold">
               + Ajouter ce facteur

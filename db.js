@@ -135,6 +135,19 @@ async function getProfileFactors() {
       await dbPut('factors', f);
     }
   }
+  if (typeof DEFAULT_PROFILE_FACTORS !== 'undefined') {
+    const poidsDef = DEFAULT_PROFILE_FACTORS.find(d => d.id === 'f-6');
+    const hasPoids = scoped.some(f => (f.label || '').trim().toLowerCase() === 'poids');
+    if (poidsDef && !hasPoids) {
+      const seededPoids = {
+        ...poidsDef,
+        id: `${activeProfileId}_${poidsDef.id}`,
+        profileId: activeProfileId
+      };
+      await dbPut('factors', seededPoids);
+      scoped.push(seededPoids);
+    }
+  }
   return sortWellbeingFactors(scoped);
 }
 

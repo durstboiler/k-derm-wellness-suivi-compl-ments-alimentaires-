@@ -11,7 +11,8 @@ let editingTreatmentTarget = null; // null | { context: 'wizard'|'manager', inde
 const DEFAULT_PROFILE_FACTORS = [
   { id: 'f-1', label: 'Qualité du Sommeil', category: 'favorite', defaultValue: 7, colorIndex: 0, evalType: 'score', weekMode: 'calendar', weekDays: [1, 2, 3, 4, 5, 6, 7], intervalDays: 1 },
   { id: 'f-2', label: 'Niveau d’Énergie', category: 'favorite', defaultValue: 6, colorIndex: 1, evalType: 'score', weekMode: 'calendar', weekDays: [1, 2, 3, 4, 5, 6, 7], intervalDays: 1 },
-  { id: 'f-5', label: 'Trouble Digestif (Nausée/Ballonnement)', category: 'occasional', type: 'boolean', colorIndex: 4, evalType: 'check', weekMode: 'calendar', weekDays: [1, 2, 3, 4, 5, 6, 7], intervalDays: 1 }
+  { id: 'f-5', label: 'Trouble Digestif (Nausée/Ballonnement)', category: 'occasional', type: 'boolean', colorIndex: 4, evalType: 'check', weekMode: 'calendar', weekDays: [1, 2, 3, 4, 5, 6, 7], intervalDays: 1 },
+  { id: 'f-6', label: 'Poids', category: 'occasional', colorIndex: 5, evalType: 'notify', inputMode: 'number', weekMode: 'calendar', weekDays: [1, 2, 3, 4, 5, 6, 7], intervalDays: 1 }
 ];
 
 async function getConfiguredDefaultSlotHours() {
@@ -481,7 +482,7 @@ async function openOnboardingWizard() {
   wizardFactorsBuffer = DEFAULT_PROFILE_FACTORS.map(f => ({ ...f }));
 
   document.getElementById('obName').value = '';
-  document.getElementById('obAge').value = '';
+  document.getElementById('obBirthDate').value = '';
   document.getElementById('obWeight').value = '';
   document.getElementById('obNotes').value = '';
 
@@ -513,7 +514,7 @@ async function openEditProfileWizard(profileId) {
   if (closeBtn) closeBtn.classList.remove('hidden');
 
   document.getElementById('obName').value = profile.name || '';
-  document.getElementById('obAge').value = profile.age ?? '';
+  document.getElementById('obBirthDate').value = profile.birthDate || '';
   document.getElementById('obWeight').value = profile.weight ?? '';
   document.getElementById('obNotes').value = profile.notes || '';
 
@@ -572,6 +573,7 @@ async function updateWizardUI() {
     d3.className = 'w-2.5 h-2.5 rounded-full btn-primary';
     prevBtn.disabled = false;
     nextBtn.innerText = wizardEditingProfileId ? 'Enregistrer les modifications' : 'Valider & Démarrer la cure';
+    alert("Pour des raisons de praticité, il est conseillé de limiter le nombre de facteurs au strict nécessaire afin de ne pas mobiliser trop de temps sur chaque notification.");
     renderWizardFactorsList();
   }
 }
@@ -619,6 +621,7 @@ function addCustomFactorInWizard() {
     defaultValue: 6,
     colorIndex: nextColorIndex,
     evalType: category === 'occasional' ? 'check' : 'score',
+    inputMode: 'number',
     weekMode: 'calendar',
     weekDays: [1, 2, 3, 4, 5, 6, 7],
     intervalDays: 1
@@ -642,10 +645,15 @@ function renderWizardFactorsList() {
     f.colorIndex = colorIdx;
     const isOccasional = f.category === 'occasional';
     f.category = isOccasional ? 'occasional' : 'favorite';
-    const evalType = f.evalType === 'check' ? 'check' : (f.evalType === 'score' ? 'score' : (isOccasional ? 'check' : 'score'));
+    const evalType = f.evalType === 'check' ? 'check' : (f.evalType === 'notify' ? 'notify' : (f.evalType === 'score' ? 'score' : (isOccasional ? 'check' : 'score')));
+    const inputMode = f.inputMode === 'text' ? 'text' : 'number';
     const weekMode = f.weekMode === 'interval' ? 'interval' : 'calendar';
     const weekDays = normalizeWeekDays(f.weekDays);
     const intervalDays = parseInt(f.intervalDays, 10) || 1;
+
+    const frequencyInfo = isOccasional
+      ? 'Menu déroulant. Fréquence réglable.'
+      : 'Affichage visible. Fréquence fixe journalière';
 
     const weekControlsHtml = weekMode === 'interval'
       ? `<select onchange="updateWizardFactorIntervalDays(${idx}, this.value)" class="w-full px-2 py-1 input-theme text-[10px]">
@@ -672,6 +680,16 @@ function renderWizardFactorsList() {
       </div>
     `;
 
+    const inputModeBlockHtml = evalType !== 'notify' ? '' : `
+      <div class="flex items-center justify-between space-x-2">
+        <span class="text-[10px] theme-text-muted">Saisie</span>
+        <button type="button" onclick="toggleWizardFactorInputMode(${idx})" class="px-1 py-0.5 rounded-full theme-inner theme-border flex items-center space-x-1 text-[10px] font-semibold transition">
+          <span class="px-2 py-0.5 rounded-full ${inputMode === 'number' ? 'btn-primary' : 'theme-text-subtle'}">Chiffre</span>
+          <span class="px-2 py-0.5 rounded-full ${inputMode === 'text' ? 'btn-primary' : 'theme-text-subtle'}">Texte</span>
+        </button>
+      </div>
+    `;
+
     const row = document.createElement('div');
     row.className = `p-2 rounded-lg theme-inner theme-border factor-color-${colorIdx} text-xs space-y-1.5`;
     row.innerHTML = `
@@ -680,23 +698,25 @@ function renderWizardFactorsList() {
           <span class="w-2.5 h-2.5 rounded-full factor-dot-${colorIdx} flex-shrink-0"></span>
           <span class="font-medium theme-text-heading">${f.label}</span>
         </div>
+        <button type="button" onclick="removeWizardFactor(${idx})" title="Supprimer ce facteur" class="badge-status-danger px-2 py-1 font-bold">✕</button>
+      </div>
+      <div class="flex items-center justify-between space-x-2">
+        <span class="text-[10px] theme-text-muted">Fréquence d'apparition</span>
         <select onchange="updateWizardFactorCategory(${idx}, this.value)" class="input-theme text-xs px-2 py-1">
           <option value="favorite" ${!isOccasional ? 'selected' : ''}>Journalier</option>
           <option value="occasional" ${isOccasional ? 'selected' : ''}>Ponctuel</option>
         </select>
-        <button type="button" onclick="removeWizardFactor(${idx})" title="Supprimer ce facteur" class="badge-status-danger px-2 py-1 font-bold">✕</button>
-      </div>
-      <div class="text-[10px] theme-text-subtle leading-snug">
-        Journalier : Affichage visible. Fréquence fixe journalière.<br>
-        Ponctuel : Menu déroulant. Fréquence réglable.
       </div>
       <div class="flex items-center justify-between space-x-2">
         <span class="text-[10px] theme-text-muted">Type d'évaluation</span>
-        <select onchange="updateWizardFactorEvalType(${idx}, this.value)" class="input-theme text-[10px] px-1.5 py-0.5">
-          <option value="score" ${evalType === 'score' ? 'selected' : ''}>Noter</option>
+        <select onchange="updateWizardFactorEvalType(${idx}, this.value)" class="input-theme text-xs px-2 py-1">
+          <option value="score" ${evalType === 'score' ? 'selected' : ''}>Evaluer</option>
           <option value="check" ${evalType === 'check' ? 'selected' : ''}>Cocher</option>
+          <option value="notify" ${evalType === 'notify' ? 'selected' : ''}>Notifier</option>
         </select>
       </div>
+      <div class="text-[10px] theme-text-subtle">${frequencyInfo}</div>
+      ${inputModeBlockHtml}
       ${weekBlockHtml}
     `;
     container.appendChild(row);
@@ -712,7 +732,14 @@ function updateWizardFactorCategory(index, cat) {
 
 function updateWizardFactorEvalType(index, evalType) {
   if (!wizardFactorsBuffer[index]) return;
-  wizardFactorsBuffer[index].evalType = evalType === 'check' ? 'check' : 'score';
+  wizardFactorsBuffer[index].evalType = evalType === 'check' ? 'check' : (evalType === 'notify' ? 'notify' : 'score');
+  renderWizardFactorsList();
+}
+
+function toggleWizardFactorInputMode(index) {
+  const f = wizardFactorsBuffer[index];
+  if (!f) return;
+  f.inputMode = f.inputMode === 'text' ? 'number' : 'text';
   renderWizardFactorsList();
 }
 
@@ -1009,7 +1036,7 @@ async function finalizeWizard() {
   const savedProfile = {
     id: targetProfileId,
     name,
-    age: parseInt(document.getElementById('obAge').value, 10) || null,
+    birthDate: document.getElementById('obBirthDate').value || null,
     weight: parseFloat(document.getElementById('obWeight').value) || null,
     notes: document.getElementById('obNotes').value.trim()
   };
@@ -1065,6 +1092,17 @@ async function finalizeWizard() {
   await refreshDashboard();
 }
 
+function computeAgeFromBirthDate(birthDateStr) {
+  if (!birthDateStr) return null;
+  const bd = new Date(birthDateStr);
+  if (isNaN(bd.getTime())) return null;
+  const now = new Date();
+  let age = now.getFullYear() - bd.getFullYear();
+  const monthDiff = now.getMonth() - bd.getMonth();
+  if (monthDiff < 0 || (monthDiff === 0 && now.getDate() < bd.getDate())) age--;
+  return (age >= 0 && age < 130) ? age : null;
+}
+
 async function openProfilesModal() {
   const profiles = await dbGetAll('userProfiles');
   const list = document.getElementById('profilesListContainer');
@@ -1072,6 +1110,7 @@ async function openProfilesModal() {
 
   profiles.forEach(p => {
     const isCurrent = (p.id === activeProfileId);
+    const ageVal = computeAgeFromBirthDate(p.birthDate);
     const card = document.createElement('div');
     card.className = `p-2.5 rounded-xl flex items-center justify-between transition ${
       isCurrent ? 'btn-secondary theme-border-strong' : 'theme-inner theme-border'
@@ -1079,7 +1118,7 @@ async function openProfilesModal() {
     card.innerHTML = `
       <div onclick="openEditProfileWizard('${p.id}')" title="Modifier les paramètres de ${p.name}" class="cursor-pointer flex-1 pr-2 hover:opacity-80 transition">
         <div class="text-xs font-bold theme-text-heading">${p.name} <span class="text-[10px] theme-text-subtle">✎</span> ${isCurrent ? '<span class="badge-status-optimal text-[10px] ml-1">(Actif)</span>' : ''}</div>
-        <div class="text-[10px] theme-text-muted">${p.age ? p.age + ' ans' : ''} ${p.weight ? '• ' + p.weight + ' kg' : ''}</div>
+        <div class="text-[10px] theme-text-muted">${ageVal != null ? ageVal + ' ans' : ''} ${p.weight ? '• ' + p.weight + ' kg' : ''}</div>
       </div>
       <div class="flex items-center space-x-1.5">
         <button onclick="openEditProfileWizard('${p.id}')" title="Modifier ce profil" class="px-2.5 py-1 btn-secondary text-xs">
