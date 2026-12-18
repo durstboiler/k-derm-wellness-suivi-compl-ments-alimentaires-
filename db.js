@@ -4,12 +4,31 @@
 const DB_NAME = 'k-derm-wellness-db';
 const DB_VERSION = 2;
 let dbInstance = null;
+let dbOpenAttemptInflight = null;
 
-function openDatabase() {
+function requestDatabaseOpen(version) {
   return new Promise((resolve, reject) => {
-    // Ouverture SANS numéro de version : aucune montée de version forcée, donc aucun
-    // blocage IndexedDB ("blocked") possible sur Android si une autre instance garde la base ouverte.
-    const req = indexedDB.open(DB_NAME);
+    let settled = false;
+    let timerId = null;
+    let req = null;
+
+    const finalize = (isOk, value) => {
+      if (settled) return;
+      settled = true;
+      if (timerId) clearTimeout(timerId);
+      if (isOk) resolve(value); else reject(value);
+    };
+
+    timerId = setTimeout(() => {
+      finalize(false, new Error('INDEXEDDB_OPEN_TIMEOUT'));
+    }, 2500);
+
+    try {
+      req = (typeof version === 'number') ? indexedDB.open(DB_NAME, version) : indexedDB.open(DB_NAME);
+    } catch (err) {
+      finalize(false, err);
+      return;
+    }
 
     req.onupgradeneeded = (e) => {
       const db = e.target.result;
@@ -27,23 +46,86 @@ function openDatabase() {
       }
       if (!db.objectStoreNames.contains('settings')) db.createObjectStore('settings', { keyPath: 'key' });
     };
+
     req.onsuccess = (e) => {
       const db = e.target.result;
+      if (settled) {
+        try { db.close(); } catch (_) {}
+        return;
+      }
       db.onversionchange = () => {
         try { db.close(); } catch (_) {}
       };
-      dbInstance = db;
-      window.AppLogger?.info('db.js::openDatabase', 'Base IndexedDB ouverte', { version: db.version });
-      resolve(dbInstance);
+      finalize(true, db);
     };
+
     req.onblocked = () => {
       window.AppLogger?.warn('db.js::openDatabase', 'Ouverture IndexedDB bloquée par une autre instance');
     };
+
     req.onerror = (e) => {
-      window.AppLogger?.error('db.js::openDatabase', 'Erreur ouverture IndexedDB', e.target.error);
-      reject(e.target.error);
+      const err = (e && e.target && e.target.error) ? e.target.error : new Error('IndexedDB open error');
+      finalize(false, err);
     };
   });
+}
+
+async function openDatabase() {
+  if (dbInstance) return dbInstance;
+  if (dbOpenAttemptInflight) return dbOpenAttemptInflight;
+
+  dbOpenAttemptInflight = (async () => {
+    let lastError = null;
+
+    const tryOpen = async (version) => {
+      const db = await requestDatabaseOpen(version);
+      dbInstance = db;
+      window.AppLogger?.info('db.js::openDatabase', 'Base IndexedDB ouverte', { version: db.version });
+      return dbInstance;
+    };
+
+    try {
+      return await tryOpen(null);
+    } catch (err) {
+      lastError = err;
+      window.AppLogger?.warn('db.js::openDatabase', '1ère ouverture IndexedDB échouée, nouvelle tentative', { message: err && err.message ? err.message : String(err) });
+    }
+
+    await new Promise(r => setTimeout(r, 600));
+
+    try {
+      let knownVersion = null;
+      if (typeof indexedDB.databases === 'function') {
+        try {
+          const dbs = await indexedDB.databases();
+          const list = Array.isArray(dbs) ? dbs : [];
+          window.AppLogger?.info('db.js::openDatabase', 'Diagnostic bases IndexedDB', { dbs: list.map(d => ({ name: d.name, version: d.version })) });
+          const found = list.find(d => d && d.name === DB_NAME);
+          if (found && typeof found.version === 'number') knownVersion = found.version;
+        } catch (_) {}
+      }
+      return await tryOpen(knownVersion);
+    } catch (err) {
+      lastError = err;
+      window.AppLogger?.warn('db.js::openDatabase', '2e ouverture IndexedDB échouée, dernière tentative', { message: err && err.message ? err.message : String(err) });
+    }
+
+    await new Promise(r => setTimeout(r, 900));
+
+    try {
+      return await tryOpen(null);
+    } catch (err) {
+      lastError = err;
+      window.AppLogger?.error('db.js::openDatabase', 'Échec définitif ouverture IndexedDB', { message: err && err.message ? err.message : String(err) });
+      throw lastError;
+    }
+  })();
+
+  try {
+    return await dbOpenAttemptInflight;
+  } finally {
+    dbOpenAttemptInflight = null;
+  }
 }
 
 function dbPut(store, data) {

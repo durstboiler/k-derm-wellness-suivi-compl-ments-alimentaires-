@@ -1,4 +1,4 @@
-const CACHE_NAME = 'k-derm-wellness-v21';
+const CACHE_NAME = 'k-derm-wellness-v22';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',

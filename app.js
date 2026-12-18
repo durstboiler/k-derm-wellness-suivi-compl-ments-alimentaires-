@@ -88,6 +88,37 @@ function bindGlobalEvents() {
   document.getElementById('btnNavAddTreatment').onclick = openTreatmentsManagerModal;
 }
 
+function showStartupErrorScreen(err) {
+  if (document.getElementById('startupErrorOverlay')) return;
+  const overlay = document.createElement('div');
+  overlay.id = 'startupErrorOverlay';
+  overlay.style.position = 'fixed';
+  overlay.style.inset = '0';
+  overlay.style.zIndex = '9999';
+  overlay.style.display = 'flex';
+  overlay.style.flexDirection = 'column';
+  overlay.style.alignItems = 'center';
+  overlay.style.justifyContent = 'center';
+  overlay.style.gap = '12px';
+  overlay.style.padding = '24px';
+  overlay.style.textAlign = 'center';
+  overlay.style.background = 'var(--bg-app, #231b14)';
+  overlay.style.color = 'var(--text-main, #ecdecb)';
+  overlay.innerHTML = `
+    <div style="font-size:2rem;">⚠️</div>
+    <div style="font-size:0.95rem;font-weight:700;color:var(--text-heading,#fdf7ee);">Stockage local indisponible</div>
+    <div style="font-size:0.78rem;max-width:320px;line-height:1.4;">
+      L'application n'a pas pu ouvrir sa base de données locale (IndexedDB).
+      Fermez les autres onglets ou fenêtres de l'application, puis réessayez.
+    </div>
+    <button type="button" onclick="location.reload()"
+      style="margin-top:8px;padding:10px 18px;border:none;border-radius:12px;background:var(--accent-primary,#dc8441);color:#fff;font-weight:700;font-size:0.8rem;">
+      Réessayer
+    </button>
+  `;
+  document.body.appendChild(overlay);
+}
+
 async function initApp() {
   // Filet de sécurité : ne jamais rester bloqué sur l'écran d'introduction
   setTimeout(() => {
@@ -105,6 +136,7 @@ async function initApp() {
   } catch (err) {
     window.AppLogger?.error('app.js::initApp', 'Erreur critique au démarrage', err);
     try { dismissSplashScreen(); } catch (_) {}
+    try { showStartupErrorScreen(err); } catch (_) {}
     return;
   }
 
